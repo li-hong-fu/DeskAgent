@@ -7,8 +7,6 @@ import { chatStream } from '../llm/stream'
 import { probeToolCall } from '../llm/probe'
 import {
     IpcChannels,
-    AgentTurnResult,
-    AgentTurnStatusEvent,
     type ChatRequestMessage,
     type ChatOnceResult,
     type ChatStreamStartResult,
@@ -20,7 +18,8 @@ import {
     type ProbeToolCallResult,
     type ToolChoice
 } from '../../shared/ipc'
-import { runSingleToolTurn } from '../llm/agent-turn'
+import { runAgentLoop } from '../llm/agent-loop'
+import type { AgentHistoryMessage, AgentLoopEvent, AgentLoopResult } from '../../shared/ipc'
 import { executeToolCall } from '../llm/execute'
 
 type RegisterIpcOptions = {
@@ -57,6 +56,24 @@ function isSafeHttpUrl(url: string): boolean {
     } catch {
         return false
     }
+}
+
+function isAgentHistoryMessage(value: unknown): value is AgentHistoryMessage {
+    if (!value || typeof value !== 'object') return false
+    const role = (value as { role?: unknown }).role
+
+    if (role === 'user' || role === 'assistant') {
+        return typeof (value as { content?: unknown }).content === 'string'
+    }
+
+    if (role === 'tool') {
+        return (
+            typeof (value as { tool_call_id?: unknown }).tool_call_id === 'string' &&
+            typeof (value as { content?: unknown }).content === 'string'
+        )
+    }
+
+    return false
 }
 
 export function registerIpcHandlers(options: RegisterIpcOptions): void {
@@ -203,7 +220,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
 
     ipcMain.handle(
         IpcChannels.runAgentTurn,
-        async (event, payload: unknown): Promise<AgentTurnResult> => {
+        async (event, payload: unknown): Promise<AgentLoopResult> => {
             if (!Array.isArray(payload)) {
                 return {
                     ok: false,
@@ -212,41 +229,22 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
                 }
             }
 
-            const messages = payload.filter(isChatRequestMessage)
+            const messages = payload.filter(isAgentHistoryMessage)
             if (messages.length === 0) {
                 return {
                     ok: false,
                     code: 'BAD_REQUEST',
-                    message: '消息格式错误：至少需要一条有效的 user / assistant 消息。'
+                    message: '消息格式错误：至少需要一条有效消息。'
                 }
             }
 
             options.abortActiveTurn()
             const controller = new AbortController()
             options.setActiveTurnController(controller)
-            const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`
 
-            sendToRenderer(event.sender, IpcChannels.agentTurnStatus, {
-                requestId,
-                phase: 'model',
-                text: '正在请求模型…'
-            } satisfies AgentTurnStatusEvent)
-
-            const result = await runSingleToolTurn(
-                env,
-                messages as ChatRequestMessage[],
-                controller.signal,
-                (status) => {
-                    sendToRenderer(event.sender, IpcChannels.agentTurnStatus, {
-                        requestId,
-                        ...status
-                    } satisfies AgentTurnStatusEvent)
-                }
-            )
-
-            if (result.ok) {
-                result.requestId = requestId
-            }
+            const result = await runAgentLoop(env, messages, controller.signal, (loopEvent) => {
+                sendToRenderer(event.sender, IpcChannels.agentLoopEvent, loopEvent satisfies AgentLoopEvent)
+            })
 
             if (options.getActiveTurnController() === controller) {
                 options.setActiveTurnController(null)

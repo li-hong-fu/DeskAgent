@@ -12,7 +12,8 @@ export const IpcChannels = {
     runAgentTurn: 'desk-agent:run-agent-turn',
     cancelAgentTurn: 'desk-agent:cancel-agent-turn',
     agentTurnStatus: 'desk-agent:agent-turn-status',
-    debugExecuteTool: 'desk-agent:debug-execute-tool'
+    debugExecuteTool: 'desk-agent:debug-execute-tool',
+    agentLoopEvent: 'desk-agent:agent-loop-event'
 } as const
 
 export type PingResult = {
@@ -156,6 +157,75 @@ export type DebugExecuteToolResult = {
     result: string
 }
 
+export type AgentHistoryMessage =
+    | {
+        role: 'user' | 'assistant'
+        content: string
+        tool_calls?: Array<{
+            id: string
+            type: 'function'
+            function: {
+                name: string
+                arguments: string
+            }
+        }>
+    }
+    | {
+        role: 'tool'
+        tool_call_id: string
+        content: string
+    }
+
+export type AgentLoopEvent =
+    | {
+        type: 'step_start'
+        requestId: string
+        step: number
+        maxSteps: number
+    }
+    | {
+        type: 'tool_call'
+        requestId: string
+        step: number
+        id: string
+        name: string
+        arguments: string
+    }
+    | {
+        type: 'tool_result'
+        requestId: string
+        step: number
+        id: string
+        name: string
+        ok: boolean
+        result: string
+    }
+    | {
+        type: 'text_delta'
+        requestId: string
+        step: number
+        text: string
+    }
+    | {
+        type: 'done'
+        requestId: string
+        content: string
+        history: AgentHistoryMessage[]
+        toolTraces: AgentToolTrace[]
+        stoppedByMaxSteps: boolean
+    }
+
+export type AgentLoopSuccess = {
+    ok: true
+    requestId: string
+    content: string
+    history: AgentHistoryMessage[]
+    toolTraces: AgentToolTrace[]
+    stoppedByMaxSteps: boolean
+}
+
+export type AgentLoopResult = AgentLoopSuccess | ChatOnceFailure
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
@@ -167,7 +237,8 @@ export type DeskAgentApi = {
     onChatError: (listener: (event: ChatErrorEvent) => void) => () => void
     openExternal: (url: string) => Promise<boolean>
     probeToolCall: (input: ProbeToolCallInput) => Promise<ProbeToolCallResult>
-    runAgentTurn: (messages: ChatRequestMessage[]) => Promise<AgentTurnResult>
+    runAgentTurn: (messages: AgentHistoryMessage[]) => Promise<AgentLoopResult>
+    onAgentLoopEvent: (listener: (event: AgentLoopEvent) => void) => () => void
     cancelAgentTurn: () => Promise<void>
     onAgentTurnStatus: (listener: (event: AgentTurnStatusEvent) => void) => () => void
     debugExecuteTool: (input: DebugExecuteToolInput) => Promise<DebugExecuteToolResult>

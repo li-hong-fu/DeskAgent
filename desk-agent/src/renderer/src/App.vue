@@ -14,7 +14,7 @@ const invalidArgResult = ref('')
 async function runInvalidArgTest(): Promise<void> {
   const result = await window.deskAgent.debugExecuteTool({
     name: 'list_workspace',
-    arguments: '{"relativePath": ".."}'
+    arguments: '{"relativePath": 1}'
   })
   invalidArgResult.value = result.result
 }
@@ -55,7 +55,7 @@ watch(
     <header class="topbar">
       <div>
         <h1>DeskAgent</h1>
-        <p>桌面工作区助理 · 单步工具版</p>
+        <p>桌面工作区助理 · Agent 循环版</p>
       </div>
       <div class="status">
         <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -78,10 +78,12 @@ watch(
       <article v-for="message in chatStore.messages" :key="message.id" class="bubble" :class="message.role">
         <header>{{ message.role === 'user' ? '你' : '助手' }}</header>
         <p v-if="message.role === 'user'">{{ message.content }}</p>
-        <ul v-if="message.toolTraces?.length" class="traces">
-          <li v-for="trace in message.toolTraces" :key="trace.id">
+        <ul
+          v-if="message.role === 'assistant' && (message.toolTraces?.length || (chatStore.isRunning && message.id === chatStore.messages[chatStore.messages.length - 1]?.id && chatStore.liveTraces.length))"
+          class="traces">
+          <li v-for="trace in (message.toolTraces?.length ? message.toolTraces : chatStore.liveTraces)" :key="trace.id">
             <strong>{{ trace.name }}</strong>
-            <span>{{ trace.ok ? '成功' : '失败' }}</span>
+            <span>{{ trace.result === '执行中…' ? '执行中' : trace.ok ? '成功' : '失败' }}</span>
             <pre>{{ trace.result }}</pre>
           </li>
         </ul>
