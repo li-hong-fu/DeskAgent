@@ -2,12 +2,36 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { IpcChannels, type ChatOnceResult, type ConfigStatus, type PingResult } from '../shared/ipc'
+import {
+  IpcChannels,
+  type ChatOnceResult,
+  type ChatStreamStartResult,
+  type ConfigStatus,
+  type PingResult
+} from '../shared/ipc'
 import { hasApiKey, loadEnvFile, readDeepSeekEnv } from './env'
 import { chatOnce } from './llm/chat'
+import { chatStream } from './llm/stream'
 
 const envLoadResult = loadEnvFile()
 const deepSeekEnv = readDeepSeekEnv(envLoadResult.loaded)
+
+let activeStreamController: AbortController | null = null
+
+
+function sendToRenderer(sender: Electron.WebContents, channel: string, payload: unknown): void {
+  if (!sender.isDestroyed()) {
+    sender.send(channel, payload)
+  }
+}
+
+function abortActiveStream(): void {
+  if (activeStreamController) {
+    activeStreamController.abort()
+    activeStreamController = null
+  }
+}
+
 
 function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.ping, (): PingResult => {
@@ -38,6 +62,60 @@ function registerIpcHandlers(): void {
     }
 
     return chatOnce(deepSeekEnv, userText)
+  })
+
+  ipcMain.handle(
+    IpcChannels.startChatStream,
+    async (event, userText: unknown): Promise<ChatStreamStartResult> => {
+      if (typeof userText !== 'string') {
+        return {
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: '消息格式错误：必须是字符串。'
+        }
+      }
+
+      abortActiveStream()
+      const controller = new AbortController()
+      activeStreamController = controller
+      let requestId = ''
+
+      const result = await chatStream(deepSeekEnv, userText, controller.signal, {
+        onStart: (id) => {
+          requestId = id
+        },
+        onDelta: (text) => {
+          sendToRenderer(event.sender, IpcChannels.delta, {
+            requestId,
+            text
+          })
+        },
+        onDone: (doneEvent) => {
+          sendToRenderer(event.sender, IpcChannels.done, {
+            requestId,
+            ...doneEvent
+          })
+        },
+        onError: (error) => {
+          sendToRenderer(event.sender, IpcChannels.error, {
+            requestId,
+            code: error.code,
+            message: error.message,
+            status: error.status
+          })
+        }
+      })
+
+      if (activeStreamController === controller) {
+        activeStreamController = null
+      }
+
+      return result
+    }
+  )
+
+  ipcMain.handle(IpcChannels.cancelChatStream, async (): Promise<void> => {
+    abortActiveStream()
   })
 }
 
@@ -112,6 +190,8 @@ app.whenReady().then(() => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
+  abortActiveStream()
+
   if (process.platform !== 'darwin') {
     app.quit()
   }

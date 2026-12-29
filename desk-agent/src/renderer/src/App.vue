@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppStore } from './stores/app'
 
 const appStore = useAppStore()
@@ -7,18 +7,23 @@ const nodeAccess = ref('尚未检测')
 
 onMounted(async () => {
   const rendererRequire = (globalThis as { require?: unknown }).require
-  nodeAccess.value = typeof rendererRequire === 'function'
-    ? '检测到 require，当前渲染进程不安全'
-    : '未检测到 require，渲染进程不能直接使用 Node'
+  nodeAccess.value =
+    typeof rendererRequire === 'function'
+      ? '检测到 require，当前渲染进程不安全'
+      : '未检测到 require，渲染进程不能直接使用 Node'
 
   await appStore.loadConfigStatus()
+})
+
+onBeforeUnmount(() => {
+  appStore.unbindStreamListeners()
 })
 </script>
 
 <template>
   <main class="page">
     <h1>DeskAgent</h1>
-    <p>Day 4：第一次非流式调用 DeepSeek。</p>
+    <p>Day 5：流式输出与 IPC 推送。</p>
 
     <section class="card">
       <h2>模型配置</h2>
@@ -30,52 +35,51 @@ onMounted(async () => {
             {{ appStore.apiKeyReady ? '已配置' : '未配置' }}
           </strong>
         </p>
-        <p>Base URL：{{ appStore.configStatus.baseUrl }}</p>
         <p>模型：{{ appStore.configStatus.model }}</p>
       </template>
     </section>
 
     <section class="card">
-      <h2>发送测试消息</h2>
+      <h2>流式输出</h2>
       <textarea v-model="appStore.chatInput" rows="4" placeholder="输入要发给模型的话" />
-      <button type="button" :disabled="appStore.chatting || !appStore.apiKeyReady" @click="appStore.sendTestMessage">
-        {{ appStore.chatting ? '正在请求...' : '发送测试消息' }}
-      </button>
+      <div class="actions">
+        <button type="button" :disabled="appStore.streaming || !appStore.apiKeyReady" @click="appStore.startStream">
+          {{ appStore.streaming ? '正在流式生成...' : '开始流式输出' }}
+        </button>
+        <button type="button" class="secondary" :disabled="!appStore.streaming" @click="appStore.cancelStream">
+          取消
+        </button>
+      </div>
 
-      <p v-if="!appStore.apiKeyReady" class="error">
-        未配置 API Key，已禁用发送。请先完成第 3 章的 .env 配置。
-      </p>
-
-      <div v-if="appStore.chatResult?.ok" class="reply">
-        <p><strong>模型回复：</strong></p>
-        <p>{{ appStore.chatResult.content }}</p>
-        <p class="meta">
-          模型：{{ appStore.chatResult.model }}
-          ｜ finish_reason：{{ appStore.chatResult.finishReason ?? 'unknown' }}
-          ｜ tokens：{{ appStore.chatResult.usage?.totalTokens ?? 'unknown' }}
+      <div class="reply">
+        <p><strong>实时回复：</strong></p>
+        <p>{{ appStore.streamText || (appStore.streaming ? '等待第一段内容...' : '尚未开始') }}</p>
+        <p v-if="appStore.streamFinishReason || appStore.streamUsage" class="meta">
+          finish_reason：{{ appStore.streamFinishReason ?? 'unknown' }}
+          ｜ tokens：{{ appStore.streamUsage?.totalTokens ?? 'unknown' }}
         </p>
       </div>
 
+      <p v-if="appStore.streamError" class="error">{{ appStore.streamError }}</p>
+    </section>
+
+    <section class="card">
+      <h2>非流式对照</h2>
+      <button type="button" :disabled="appStore.chatting || !appStore.apiKeyReady" @click="appStore.sendTestMessage">
+        {{ appStore.chatting ? '正在请求...' : '发送测试消息' }}
+      </button>
+      <div v-if="appStore.chatResult?.ok" class="reply">
+        <p>{{ appStore.chatResult.content }}</p>
+      </div>
       <p v-else-if="appStore.chatResult && !appStore.chatResult.ok" class="error">
         {{ appStore.chatResult.message }}
       </p>
     </section>
 
     <section class="card">
-      <h2>IPC 检测</h2>
-      <button type="button" :disabled="appStore.pinging" @click="appStore.pingMain">
-        {{ appStore.pinging ? '正在 ping...' : 'Ping 主进程' }}
-      </button>
-      <p v-if="appStore.pingResult">
-        主进程返回：{{ appStore.pingResult.message }} ，时间 {{ appStore.pingResult.at }}
-      </p>
-      <p v-if="appStore.pingError" class="error">{{ appStore.pingError }}</p>
-    </section>
-
-    <section class="card">
       <h2>安全检测</h2>
       <p>{{ nodeAccess }}</p>
-      <p>页面只把用户文本交给主进程，不接触 API Key。</p>
+      <p>页面只接收主进程推送的文本增量，不解析 SSE，也不接触 API Key。</p>
     </section>
   </main>
 </template>
@@ -107,6 +111,11 @@ textarea {
   font: inherit;
 }
 
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
 button {
   padding: 8px 14px;
   border: 0;
@@ -114,6 +123,10 @@ button {
   background: #2563eb;
   color: white;
   cursor: pointer;
+}
+
+button.secondary {
+  background: #4b5563;
 }
 
 button:disabled {

@@ -1,7 +1,12 @@
 export const IpcChannels = {
     ping: 'desk-agent:ping',
     getConfigStatus: 'desk-agent:get-config-status',
-    chatOnce: 'desk-agent:chat-once'
+    chatOnce: 'desk-agent:chat-once',
+    startChatStream: 'desk-agent:start-chat-stream',
+    cancelChatStream: 'desk-agent:cancel-chat-stream',
+    delta: 'desk-agent:delta',
+    done: 'desk-agent:done',
+    error: 'desk-agent:error'
 } as const
 
 export type PingResult = {
@@ -41,6 +46,7 @@ export type ChatOnceFailure = {
     | 'RATE_LIMITED'
     | 'BAD_REQUEST'
     | 'NETWORK_ERROR'
+    | 'ABORTED'
     | 'UNKNOWN_ERROR'
     message: string
     status?: number
@@ -48,8 +54,36 @@ export type ChatOnceFailure = {
 
 export type ChatOnceResult = ChatOnceSuccess | ChatOnceFailure
 
+export type ChatStreamStartResult =
+    | { ok: true; requestId: string }
+    | ChatOnceFailure
+
+export type ChatDeltaEvent = {
+    requestId: string
+    text: string
+}
+
+export type ChatDoneEvent = {
+    requestId: string
+    content: string
+    finishReason: string | null
+    usage: ChatUsage | null
+}
+
+export type ChatErrorEvent = {
+    requestId: string
+    code: ChatOnceFailure['code']
+    message: string
+    status?: number
+}
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
     chatOnce: (userText: string) => Promise<ChatOnceResult>
+    startChatStream: (userText: string) => Promise<ChatStreamStartResult>
+    cancelChatStream: () => Promise<void>
+    onChatDelta: (listener: (event: ChatDeltaEvent) => void) => () => void
+    onChatDone: (listener: (event: ChatDoneEvent) => void) => () => void
+    onChatError: (listener: (event: ChatErrorEvent) => void) => () => void
 }

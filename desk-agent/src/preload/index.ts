@@ -1,10 +1,40 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IpcChannels, type ChatOnceResult, type ConfigStatus, type DeskAgentApi, type PingResult } from '../shared/ipc'
+import {
+  IpcChannels,
+  type ChatDeltaEvent,
+  type ChatDoneEvent,
+  type ChatErrorEvent,
+  type ChatOnceResult,
+  type ChatStreamStartResult,
+  type ConfigStatus,
+  type DeskAgentApi,
+  type PingResult
+} from '../shared/ipc'
+
+function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
+  const wrapped = (_event: Electron.IpcRendererEvent, payload: T): void => {
+    listener(payload)
+  }
+
+  ipcRenderer.on(channel, wrapped)
+
+  return () => {
+    ipcRenderer.removeListener(channel, wrapped)
+  }
+}
 
 const deskAgent: DeskAgentApi = {
   ping: (): Promise<PingResult> => ipcRenderer.invoke(IpcChannels.ping),
-  getConfigStatus: (): Promise<ConfigStatus> => ipcRenderer.invoke(IpcChannels.getConfigStatus),
-  chatOnce: (userText: string): Promise<ChatOnceResult> => ipcRenderer.invoke(IpcChannels.chatOnce, userText)
+  getConfigStatus: (): Promise<ConfigStatus> =>
+    ipcRenderer.invoke(IpcChannels.getConfigStatus),
+  chatOnce: (userText: string): Promise<ChatOnceResult> =>
+    ipcRenderer.invoke(IpcChannels.chatOnce, userText),
+  startChatStream: (userText: string): Promise<ChatStreamStartResult> =>
+    ipcRenderer.invoke(IpcChannels.startChatStream, userText),
+  cancelChatStream: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelChatStream),
+  onChatDelta: (listener) => subscribe<ChatDeltaEvent>(IpcChannels.delta, listener),
+  onChatDone: (listener) => subscribe<ChatDoneEvent>(IpcChannels.done, listener),
+  onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener)
 }
 
 if (process.contextIsolated) {
