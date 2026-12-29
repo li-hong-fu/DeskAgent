@@ -9,7 +9,9 @@ import {
   type ChatStreamStartResult,
   type ConfigStatus,
   type DeskAgentApi,
-  type PingResult
+  type PingResult,
+  type ProbeToolCallInput,
+  type ProbeToolCallResult
 } from '../shared/ipc'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -33,7 +35,8 @@ const deskAgent: DeskAgentApi = {
   onChatDelta: (listener) => subscribe<ChatDeltaEvent>(IpcChannels.delta, listener),
   onChatDone: (listener) => subscribe<ChatDoneEvent>(IpcChannels.done, listener),
   onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener),
-  openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke(IpcChannels.openExternal, url)
+  openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke(IpcChannels.openExternal, url),
+  probeToolCall: (input: ProbeToolCallInput): Promise<ProbeToolCallResult> => ipcRenderer.invoke(IpcChannels.probeToolCall, input)
 }
 
 if (process.contextIsolated) {

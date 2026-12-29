@@ -7,7 +7,8 @@ export const IpcChannels = {
     delta: 'desk-agent:delta',
     done: 'desk-agent:done',
     error: 'desk-agent:error',
-    openExternal: 'desk-agent:open-external'
+    openExternal: 'desk-agent:open-external',
+    probeToolCall: 'desk-agent:probe-tool-call'
 } as const
 
 export type PingResult = {
@@ -91,6 +92,30 @@ export type ChatRequestMessage = {
     content: string
 }
 
+export type ToolChoice = 'auto' | 'none'
+
+export type ProbeToolCallInput = {
+    userText: string
+    toolChoice: ToolChoice
+}
+
+export type ObservedToolCall = {
+    id: string
+    name: string
+    arguments: string
+}
+
+export type ProbeToolCallSuccess = {
+    ok: true
+    finishReason: string | null
+    content: string | null
+    toolCalls: ObservedToolCall[]
+    requestJson: string
+    responseJson: string
+}
+
+export type ProbeToolCallResult = ProbeToolCallSuccess | ChatOnceFailure
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
@@ -101,4 +126,5 @@ export type DeskAgentApi = {
     onChatDone: (listener: (event: ChatDoneEvent) => void) => () => void
     onChatError: (listener: (event: ChatErrorEvent) => void) => () => void
     openExternal: (url: string) => Promise<boolean>
+    probeToolCall: (input: ProbeToolCallInput) => Promise<ProbeToolCallResult>
 }

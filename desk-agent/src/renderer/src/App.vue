@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './stores/app'
 import { useChatStore } from './stores/chat'
 import AssistantMessage from './components/AssistantMessage.vue'
+import ToolProbePanel from './components/ToolProbePanel.vue'
 
 const appStore = useAppStore()
 const chatStore = useChatStore()
@@ -53,6 +54,8 @@ watch(
         <span>模型 {{ appStore.configStatus?.model ?? '-' }}</span>
       </div>
     </header>
+
+    <ToolProbePanel />
 
     <main ref="listRef" class="message-list">
       <p v-if="chatStore.messages.length === 0" class="empty">

@@ -11,6 +11,8 @@ import type { DeepSeekEnv } from '../env'
 import { hasApiKey } from '../env'
 import { chatOnce } from '../llm/chat'
 import { chatStream } from '../llm/stream'
+import type { ProbeToolCallInput, ProbeToolCallResult, ToolChoice } from '../../shared/ipc'
+import { probeToolCall } from '../llm/probe'
 
 type RegisterIpcOptions = {
     env: DeepSeekEnv
@@ -152,4 +154,38 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         await shell.openExternal(url)
         return true
     })
+
+    ipcMain.handle(
+        IpcChannels.probeToolCall,
+        async (_event, payload: unknown): Promise<ProbeToolCallResult> => {
+            if (!payload || typeof payload !== 'object') {
+                return {
+                    ok: false,
+                    code: 'BAD_REQUEST',
+                    message: '参数格式错误。'
+                }
+            }
+
+            const userText = (payload as ProbeToolCallInput).userText
+            const toolChoice = (payload as ProbeToolCallInput).toolChoice
+
+            if (typeof userText !== 'string') {
+                return {
+                    ok: false,
+                    code: 'BAD_REQUEST',
+                    message: 'userText 必须是字符串。'
+                }
+            }
+
+            if (toolChoice !== 'auto' && toolChoice !== 'none') {
+                return {
+                    ok: false,
+                    code: 'BAD_REQUEST',
+                    message: 'toolChoice 只能是 auto 或 none。'
+                }
+            }
+
+            return probeToolCall(env, userText, toolChoice as ToolChoice)
+        }
+    )
 }
