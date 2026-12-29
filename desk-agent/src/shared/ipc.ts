@@ -77,11 +77,24 @@ export type ChatErrorEvent = {
     status?: number
 }
 
+export type ChatRole = 'system' | 'user' | 'assistant'
+
+export type ChatMessage = {
+    id: string
+    role: ChatRole
+    content: string
+}
+
+export type ChatRequestMessage = {
+    role: ChatRole
+    content: string
+}
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
     chatOnce: (userText: string) => Promise<ChatOnceResult>
-    startChatStream: (userText: string) => Promise<ChatStreamStartResult>
+    startChatStream: (messages: ChatRequestMessage[]) => Promise<ChatStreamStartResult>
     cancelChatStream: () => Promise<void>
     onChatDelta: (listener: (event: ChatDeltaEvent) => void) => () => void
     onChatDone: (listener: (event: ChatDoneEvent) => void) => () => void

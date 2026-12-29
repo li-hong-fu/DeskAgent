@@ -1,6 +1,7 @@
 import type {
     ChatDoneEvent,
     ChatOnceFailure,
+    ChatRequestMessage,
     ChatStreamStartResult,
     ChatUsage
 } from '../../shared/ipc'
@@ -96,7 +97,7 @@ function createRequestId(): string {
 
 export async function chatStream(
     env: DeepSeekEnv,
-    userText: string,
+    messages: ChatRequestMessage[],
     signal: AbortSignal,
     handlers: StreamHandlers
 ): Promise<ChatStreamStartResult> {
@@ -110,8 +111,8 @@ export async function chatStream(
         return error
     }
 
-    const content = userText.trim()
-    if (!content) {
+
+    if (!Array.isArray(messages) || messages.length === 0) {
         const error: ChatOnceFailure = {
             ok: false,
             code: 'BAD_REQUEST',
@@ -139,10 +140,7 @@ export async function chatStream(
                         role: 'system',
                         content: '你是 DeskAgent 的测试助手。请用简洁中文回答。'
                     },
-                    {
-                        role: 'user',
-                        content
-                    }
+                    ...messages
                 ],
                 temperature: 0.7,
                 thinking: { type: 'disabled' },

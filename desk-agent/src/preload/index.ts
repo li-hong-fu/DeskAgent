@@ -5,6 +5,7 @@ import {
   type ChatDoneEvent,
   type ChatErrorEvent,
   type ChatOnceResult,
+  type ChatRequestMessage,
   type ChatStreamStartResult,
   type ConfigStatus,
   type DeskAgentApi,
@@ -29,8 +30,8 @@ const deskAgent: DeskAgentApi = {
     ipcRenderer.invoke(IpcChannels.getConfigStatus),
   chatOnce: (userText: string): Promise<ChatOnceResult> =>
     ipcRenderer.invoke(IpcChannels.chatOnce, userText),
-  startChatStream: (userText: string): Promise<ChatStreamStartResult> =>
-    ipcRenderer.invoke(IpcChannels.startChatStream, userText),
+  startChatStream: (messages: ChatRequestMessage[]): Promise<ChatStreamStartResult> =>
+    ipcRenderer.invoke(IpcChannels.startChatStream, messages),
   cancelChatStream: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelChatStream),
   onChatDelta: (listener) => subscribe<ChatDeltaEvent>(IpcChannels.delta, listener),
   onChatDone: (listener) => subscribe<ChatDoneEvent>(IpcChannels.done, listener),

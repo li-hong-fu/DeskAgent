@@ -66,12 +66,27 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     IpcChannels.startChatStream,
-    async (event, userText: unknown): Promise<ChatStreamStartResult> => {
-      if (typeof userText !== 'string') {
+    async (event, payload: unknown): Promise<ChatStreamStartResult> => {
+      if (!Array.isArray(payload)) {
         return {
           ok: false,
           code: 'BAD_REQUEST',
-          message: '消息格式错误：必须是字符串。'
+          message: '消息格式错误：必须是消息数组。'
+        }
+      }
+
+      const messages = payload.filter((item): item is { role: 'user' | 'assistant'; content: string } => {
+        if (!item || typeof item !== 'object') return false
+        const role = (item as { role?: unknown }).role
+        const content = (item as { content?: unknown }).content
+        return (role === 'user' || role === 'assistant') && typeof content === 'string'
+      })
+
+      if (messages.length === 0) {
+        return {
+          ok: false,
+          code: 'BAD_REQUEST',
+          message: '消息格式错误：至少需要一条有效的 user / assistant 消息。'
         }
       }
 
@@ -80,7 +95,7 @@ function registerIpcHandlers(): void {
       activeStreamController = controller
       let requestId = ''
 
-      const result = await chatStream(deepSeekEnv, userText, controller.signal, {
+      const result = await chatStream(deepSeekEnv, messages, controller.signal, {
         onStart: (id) => {
           requestId = id
         },
