@@ -8,11 +8,19 @@ const envLoadResult = loadEnvFile()
 const deepSeekEnv = readDeepSeekEnv(envLoadResult.loaded)
 
 let activeStreamController: AbortController | null = null
+let activeTurnController: AbortController | null = null
 
 function abortActiveStream(): void {
   if (activeStreamController) {
     activeStreamController.abort()
     activeStreamController = null
+  }
+}
+
+function abortActiveTurn(): void {
+  if (activeTurnController) {
+    activeTurnController.abort()
+    activeTurnController = null
   }
 }
 
@@ -38,7 +46,12 @@ app.whenReady().then(() => {
     setActiveStreamController: (controller) => {
       activeStreamController = controller
     },
-    getActiveStreamController: () => activeStreamController
+    getActiveStreamController: () => activeStreamController,
+    abortActiveTurn,
+    setActiveTurnController: (controller) => {
+      activeTurnController = controller
+    },
+    getActiveTurnController: () => activeTurnController
   })
 
   createMainWindow({
@@ -54,6 +67,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   abortActiveStream()
+  abortActiveTurn()
 
   if (process.platform !== 'darwin') {
     app.quit()

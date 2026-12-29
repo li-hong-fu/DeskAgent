@@ -9,6 +9,16 @@ const appStore = useAppStore()
 const chatStore = useChatStore()
 const listRef = ref<HTMLElement | null>(null)
 
+const invalidArgResult = ref('')
+
+async function runInvalidArgTest(): Promise<void> {
+  const result = await window.deskAgent.debugExecuteTool({
+    name: 'list_workspace',
+    arguments: '{"relativePath": ".."}'
+  })
+  invalidArgResult.value = result.result
+}
+
 async function scrollToBottom(): Promise<void> {
   await nextTick()
   const el = listRef.value
@@ -45,7 +55,7 @@ watch(
     <header class="topbar">
       <div>
         <h1>DeskAgent</h1>
-        <p>桌面工作区助理 · 第一周聊天版</p>
+        <p>桌面工作区助理 · 单步工具版</p>
       </div>
       <div class="status">
         <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -55,7 +65,10 @@ watch(
       </div>
     </header>
 
-    <ToolProbePanel />
+    <details class="probe-wrap">
+      <summary>Day 8 工具协议实验室</summary>
+      <ToolProbePanel />
+    </details>
 
     <main ref="listRef" class="message-list">
       <p v-if="chatStore.messages.length === 0" class="empty">
@@ -65,12 +78,20 @@ watch(
       <article v-for="message in chatStore.messages" :key="message.id" class="bubble" :class="message.role">
         <header>{{ message.role === 'user' ? '你' : '助手' }}</header>
         <p v-if="message.role === 'user'">{{ message.content }}</p>
-        <AssistantMessage v-else :content="message.content"
-          :streaming="chatStore.isStreaming && message.id === chatStore.messages[chatStore.messages.length - 1]?.id" />
+        <ul v-if="message.toolTraces?.length" class="traces">
+          <li v-for="trace in message.toolTraces" :key="trace.id">
+            <strong>{{ trace.name }}</strong>
+            <span>{{ trace.ok ? '成功' : '失败' }}</span>
+            <pre>{{ trace.result }}</pre>
+          </li>
+        </ul>
+        <AssistantMessage v-if="message.role === 'assistant'" :content="message.content"
+          :streaming="chatStore.isRunning && message.id === chatStore.messages[chatStore.messages.length - 1]?.id" />
       </article>
     </main>
 
     <footer class="composer">
+      <p v-if="chatStore.statusText" class="status-line">{{ chatStore.statusText }}</p>
       <p v-if="chatStore.error" class="error">
         {{ chatStore.error }}
         <button type="button" class="link" @click="chatStore.clearError">关闭</button>
@@ -83,11 +104,17 @@ watch(
         <button type="button" :disabled="!appStore.apiKeyReady || !chatStore.canSend" @click="chatStore.send">
           发送
         </button>
-        <button type="button" class="secondary" :disabled="!chatStore.isStreaming" @click="chatStore.stop">
+        <button type="button" class="secondary" :disabled="!chatStore.isRunning" @click="chatStore.stop">
           停止生成
         </button>
       </div>
     </footer>
+
+
+    <button type="button" class="ghost" @click="runInvalidArgTest">
+      自测：非法参数
+    </button>
+    <pre v-if="invalidArgResult">{{ invalidArgResult }}</pre>
   </div>
 </template>
 

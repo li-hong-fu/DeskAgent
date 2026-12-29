@@ -8,7 +8,11 @@ export const IpcChannels = {
     done: 'desk-agent:done',
     error: 'desk-agent:error',
     openExternal: 'desk-agent:open-external',
-    probeToolCall: 'desk-agent:probe-tool-call'
+    probeToolCall: 'desk-agent:probe-tool-call',
+    runAgentTurn: 'desk-agent:run-agent-turn',
+    cancelAgentTurn: 'desk-agent:cancel-agent-turn',
+    agentTurnStatus: 'desk-agent:agent-turn-status',
+    debugExecuteTool: 'desk-agent:debug-execute-tool'
 } as const
 
 export type PingResult = {
@@ -85,6 +89,7 @@ export type ChatMessage = {
     id: string
     role: ChatRole
     content: string
+    toolTraces?: AgentToolTrace[]
 }
 
 export type ChatRequestMessage = {
@@ -116,6 +121,41 @@ export type ProbeToolCallSuccess = {
 
 export type ProbeToolCallResult = ProbeToolCallSuccess | ChatOnceFailure
 
+export type AgentTurnStatusEvent = {
+    requestId: string
+    phase: 'model' | 'tool' | 'final'
+    text: string
+    toolName?: string
+}
+
+export type AgentToolTrace = {
+    id: string
+    name: string
+    arguments: string
+    ok: boolean
+    result: string
+}
+
+export type AgentTurnSuccess = {
+    ok: true
+    requestId: string
+    content: string
+    toolTraces: AgentToolTrace[]
+    stoppedForLoop: boolean
+}
+
+export type AgentTurnResult = AgentTurnSuccess | ChatOnceFailure
+
+export type DebugExecuteToolInput = {
+    name: string
+    arguments: string
+}
+
+export type DebugExecuteToolResult = {
+    ok: boolean
+    result: string
+}
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
@@ -127,4 +167,8 @@ export type DeskAgentApi = {
     onChatError: (listener: (event: ChatErrorEvent) => void) => () => void
     openExternal: (url: string) => Promise<boolean>
     probeToolCall: (input: ProbeToolCallInput) => Promise<ProbeToolCallResult>
+    runAgentTurn: (messages: ChatRequestMessage[]) => Promise<AgentTurnResult>
+    cancelAgentTurn: () => Promise<void>
+    onAgentTurnStatus: (listener: (event: AgentTurnStatusEvent) => void) => () => void
+    debugExecuteTool: (input: DebugExecuteToolInput) => Promise<DebugExecuteToolResult>
 }

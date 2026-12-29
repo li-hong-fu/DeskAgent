@@ -1,24 +1,36 @@
 import { ipcMain, shell } from 'electron'
-import {
-    IpcChannels,
-    type ChatRequestMessage,
-    type ChatOnceResult,
-    type ChatStreamStartResult,
-    type ConfigStatus,
-    type PingResult
-} from '../../shared/ipc'
 import type { DeepSeekEnv } from '../env'
 import { hasApiKey } from '../env'
 import { chatOnce } from '../llm/chat'
 import { chatStream } from '../llm/stream'
-import type { ProbeToolCallInput, ProbeToolCallResult, ToolChoice } from '../../shared/ipc'
+
 import { probeToolCall } from '../llm/probe'
+import {
+    IpcChannels,
+    AgentTurnResult,
+    AgentTurnStatusEvent,
+    type ChatRequestMessage,
+    type ChatOnceResult,
+    type ChatStreamStartResult,
+    type ConfigStatus,
+    type DebugExecuteToolInput,
+    type DebugExecuteToolResult,
+    type PingResult,
+    type ProbeToolCallInput,
+    type ProbeToolCallResult,
+    type ToolChoice
+} from '../../shared/ipc'
+import { runSingleToolTurn } from '../llm/agent-turn'
+import { executeToolCall } from '../llm/execute'
 
 type RegisterIpcOptions = {
     env: DeepSeekEnv
     abortActiveStream: () => void
     setActiveStreamController: (controller: AbortController | null) => void
     getActiveStreamController: () => AbortController | null
+    abortActiveTurn: () => void
+    setActiveTurnController: (controller: AbortController | null) => void
+    getActiveTurnController: () => AbortController | null
 }
 
 function sendToRenderer(
@@ -186,6 +198,83 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             }
 
             return probeToolCall(env, userText, toolChoice as ToolChoice)
+        }
+    )
+
+    ipcMain.handle(
+        IpcChannels.runAgentTurn,
+        async (event, payload: unknown): Promise<AgentTurnResult> => {
+            if (!Array.isArray(payload)) {
+                return {
+                    ok: false,
+                    code: 'BAD_REQUEST',
+                    message: '消息格式错误：必须是消息数组。'
+                }
+            }
+
+            const messages = payload.filter(isChatRequestMessage)
+            if (messages.length === 0) {
+                return {
+                    ok: false,
+                    code: 'BAD_REQUEST',
+                    message: '消息格式错误：至少需要一条有效的 user / assistant 消息。'
+                }
+            }
+
+            options.abortActiveTurn()
+            const controller = new AbortController()
+            options.setActiveTurnController(controller)
+            const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+
+            sendToRenderer(event.sender, IpcChannels.agentTurnStatus, {
+                requestId,
+                phase: 'model',
+                text: '正在请求模型…'
+            } satisfies AgentTurnStatusEvent)
+
+            const result = await runSingleToolTurn(
+                env,
+                messages as ChatRequestMessage[],
+                controller.signal,
+                (status) => {
+                    sendToRenderer(event.sender, IpcChannels.agentTurnStatus, {
+                        requestId,
+                        ...status
+                    } satisfies AgentTurnStatusEvent)
+                }
+            )
+
+            if (result.ok) {
+                result.requestId = requestId
+            }
+
+            if (options.getActiveTurnController() === controller) {
+                options.setActiveTurnController(null)
+            }
+
+            return result
+        }
+    )
+
+    ipcMain.handle(IpcChannels.cancelAgentTurn, async (): Promise<void> => {
+        options.abortActiveTurn()
+    })
+
+    ipcMain.handle(
+        IpcChannels.debugExecuteTool,
+        async (_event, payload: unknown): Promise<DebugExecuteToolResult> => {
+            if (!payload || typeof payload !== 'object') {
+                return { ok: false, result: '参数格式错误。' }
+            }
+
+            const name = (payload as DebugExecuteToolInput).name
+            const rawArguments = (payload as DebugExecuteToolInput).arguments
+
+            if (typeof name !== 'string' || typeof rawArguments !== 'string') {
+                return { ok: false, result: 'name 和 arguments 必须是字符串。' }
+            }
+
+            return executeToolCall(name, rawArguments)
         }
     )
 }

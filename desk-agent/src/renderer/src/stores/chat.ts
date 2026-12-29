@@ -1,8 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { ChatMessage, ChatRequestMessage, ChatUsage } from '../../../shared/ipc'
+import type {
+    ChatMessage,
+    ChatRequestMessage
+} from '../../../shared/ipc'
 
-type ChatStatus = 'idle' | 'streaming' | 'error'
+type ChatStatus = 'idle' | 'running' | 'error'
 
 function createId(): string {
     return `${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -13,70 +16,25 @@ export const useChatStore = defineStore('chat', () => {
     const draft = ref('')
     const status = ref<ChatStatus>('idle')
     const error = ref('')
+    const statusText = ref('')
     const activeRequestId = ref('')
-    const lastUsage = ref<ChatUsage | null>(null)
 
-    const isStreaming = computed(() => status.value === 'streaming')
-    const canSend = computed(() => !isStreaming.value && draft.value.trim().length > 0)
+    const isRunning = computed(() => status.value === 'running')
+    const canSend = computed(() => !isRunning.value && draft.value.trim().length > 0)
 
-    let stopDelta: (() => void) | null = null
-    let stopDone: (() => void) | null = null
-    let stopError: (() => void) | null = null
+    let stopStatus: (() => void) | null = null
 
     function bindListeners(): void {
         unbindListeners()
-
-        stopDelta = window.deskAgent.onChatDelta((event) => {
+        stopStatus = window.deskAgent.onAgentTurnStatus((event) => {
             if (activeRequestId.value && event.requestId !== activeRequestId.value) return
-
-            const current = messages.value[messages.value.length - 1]
-            if (!current || current.role !== 'assistant') return
-            current.content += event.text
-        })
-
-        stopDone = window.deskAgent.onChatDone((event) => {
-            if (activeRequestId.value && event.requestId !== activeRequestId.value) return
-
-            const current = messages.value[messages.value.length - 1]
-            if (current?.role === 'assistant' && event.content) {
-                current.content = event.content
-            }
-
-            lastUsage.value = event.usage
-            status.value = 'idle'
-            activeRequestId.value = ''
-        })
-
-        stopError = window.deskAgent.onChatError((event) => {
-            if (activeRequestId.value && event.requestId && event.requestId !== activeRequestId.value) {
-                return
-            }
-
-            if (event.code === 'ABORTED') {
-                status.value = 'idle'
-                error.value = ''
-                activeRequestId.value = ''
-                return
-            }
-
-            const current = messages.value[messages.value.length - 1]
-            if (current?.role === 'assistant' && !current.content) {
-                messages.value.pop()
-            }
-
-            status.value = 'error'
-            error.value = event.message
-            activeRequestId.value = ''
+            statusText.value = event.text
         })
     }
 
     function unbindListeners(): void {
-        stopDelta?.()
-        stopDone?.()
-        stopError?.()
-        stopDelta = null
-        stopDone = null
-        stopError = null
+        stopStatus?.()
+        stopStatus = null
     }
 
     function buildRequestMessages(): ChatRequestMessage[] {
@@ -91,11 +49,12 @@ export const useChatStore = defineStore('chat', () => {
 
     async function send(): Promise<void> {
         const content = draft.value.trim()
-        if (!content || isStreaming.value) return
+        if (!content || isRunning.value) return
 
         bindListeners()
         error.value = ''
-        status.value = 'streaming'
+        status.value = 'running'
+        statusText.value = '正在请求模型…'
         draft.value = ''
         activeRequestId.value = ''
 
@@ -111,49 +70,42 @@ export const useChatStore = defineStore('chat', () => {
             content: ''
         })
 
-        try {
-            const result = await window.deskAgent.startChatStream(buildRequestMessages())
+        const result = await window.deskAgent.runAgentTurn(buildRequestMessages())
+        const current = messages.value[messages.value.length - 1]
 
-            if (!result.ok) {
-                const current = messages.value[messages.value.length - 1]
-                if (current?.role === 'assistant' && !current.content) {
-                    messages.value.pop()
-                }
-
-                if (result.code === 'ABORTED') {
-                    status.value = 'idle'
-                    activeRequestId.value = ''
-                    return
-                }
-
-                status.value = 'error'
-                error.value = result.message
-                activeRequestId.value = ''
-                return
-            }
-
-            const current = messages.value[messages.value.length - 1]
-            if (current?.role === 'assistant' && !current.content && result.content) {
-                current.content = result.content
-            }
-
-            status.value = 'idle'
-            activeRequestId.value = ''
-        } catch (err) {
-            const current = messages.value[messages.value.length - 1]
+        if (!result.ok) {
             if (current?.role === 'assistant' && !current.content) {
                 messages.value.pop()
             }
 
+            if (result.code === 'ABORTED') {
+                status.value = 'idle'
+                statusText.value = ''
+                return
+            }
+
             status.value = 'error'
-            error.value = err instanceof Error ? err.message : String(err)
-            activeRequestId.value = ''
+            error.value = result.message
+            statusText.value = ''
+            return
         }
+
+        activeRequestId.value = result.requestId
+
+        if (current?.role === 'assistant') {
+            current.content = result.content
+            current.toolTraces = result.toolTraces
+        }
+
+        status.value = 'idle'
+        statusText.value = result.stoppedForLoop
+            ? '本轮在第二次工具调用前停止。完整循环见第 10 章。'
+            : ''
     }
 
     async function stop(): Promise<void> {
-        if (!isStreaming.value) return
-        await window.deskAgent.cancelChatStream()
+        if (!isRunning.value) return
+        await window.deskAgent.cancelAgentTurn()
     }
 
     function clearError(): void {
@@ -168,8 +120,8 @@ export const useChatStore = defineStore('chat', () => {
         draft,
         status,
         error,
-        lastUsage,
-        isStreaming,
+        statusText,
+        isRunning,
         canSend,
         send,
         stop,

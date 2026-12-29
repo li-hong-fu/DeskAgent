@@ -1,0 +1,3 @@
+Day 9 notes
+- get_current_time
+- list_workspace

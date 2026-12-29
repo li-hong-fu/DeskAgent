@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
+  AgentTurnResult,
+  AgentTurnStatusEvent,
+  DebugExecuteToolInput,
+  DebugExecuteToolResult,
   IpcChannels,
   type ChatDeltaEvent,
   type ChatDoneEvent,
@@ -36,7 +40,14 @@ const deskAgent: DeskAgentApi = {
   onChatDone: (listener) => subscribe<ChatDoneEvent>(IpcChannels.done, listener),
   onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener),
   openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke(IpcChannels.openExternal, url),
-  probeToolCall: (input: ProbeToolCallInput): Promise<ProbeToolCallResult> => ipcRenderer.invoke(IpcChannels.probeToolCall, input)
+  probeToolCall: (input: ProbeToolCallInput): Promise<ProbeToolCallResult> => ipcRenderer.invoke(IpcChannels.probeToolCall, input),
+  runAgentTurn: (messages: ChatRequestMessage[]): Promise<AgentTurnResult> =>
+    ipcRenderer.invoke(IpcChannels.runAgentTurn, messages),
+  cancelAgentTurn: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelAgentTurn),
+  onAgentTurnStatus: (listener) =>
+    subscribe<AgentTurnStatusEvent>(IpcChannels.agentTurnStatus, listener),
+  debugExecuteTool: (input: DebugExecuteToolInput): Promise<DebugExecuteToolResult> =>
+    ipcRenderer.invoke(IpcChannels.debugExecuteTool, input)
 }
 
 if (process.contextIsolated) {
