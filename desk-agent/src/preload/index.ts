@@ -26,16 +26,14 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 
 const deskAgent: DeskAgentApi = {
   ping: (): Promise<PingResult> => ipcRenderer.invoke(IpcChannels.ping),
-  getConfigStatus: (): Promise<ConfigStatus> =>
-    ipcRenderer.invoke(IpcChannels.getConfigStatus),
-  chatOnce: (userText: string): Promise<ChatOnceResult> =>
-    ipcRenderer.invoke(IpcChannels.chatOnce, userText),
-  startChatStream: (messages: ChatRequestMessage[]): Promise<ChatStreamStartResult> =>
-    ipcRenderer.invoke(IpcChannels.startChatStream, messages),
+  getConfigStatus: (): Promise<ConfigStatus> => ipcRenderer.invoke(IpcChannels.getConfigStatus),
+  chatOnce: (userText: string): Promise<ChatOnceResult> => ipcRenderer.invoke(IpcChannels.chatOnce, userText),
+  startChatStream: (messages: ChatRequestMessage[]): Promise<ChatStreamStartResult> => ipcRenderer.invoke(IpcChannels.startChatStream, messages),
   cancelChatStream: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelChatStream),
   onChatDelta: (listener) => subscribe<ChatDeltaEvent>(IpcChannels.delta, listener),
   onChatDone: (listener) => subscribe<ChatDoneEvent>(IpcChannels.done, listener),
-  onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener)
+  onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener),
+  openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke(IpcChannels.openExternal, url)
 }
 
 if (process.contextIsolated) {

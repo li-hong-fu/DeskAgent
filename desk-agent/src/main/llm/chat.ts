@@ -1,6 +1,7 @@
 import type { ChatOnceResult, ChatUsage } from '../../shared/ipc'
 import type { DeepSeekEnv } from '../env'
 import { hasApiKey } from '../env'
+import { DESK_AGENT_SYSTEM_PROMPT } from './prompt'
 
 type ChatCompletionResponse = {
     model?: string
@@ -112,7 +113,7 @@ export async function chatOnce(env: DeepSeekEnv, userText: string): Promise<Chat
                 messages: [
                     {
                         role: 'system',
-                        content: '你是 DeskAgent 的测试助手。请用简洁中文回答。'
+                        content: DESK_AGENT_SYSTEM_PROMPT
                     },
                     {
                         role: 'user',

@@ -7,6 +7,7 @@ import type {
 } from '../../shared/ipc'
 import type { DeepSeekEnv } from '../env'
 import { hasApiKey } from '../env'
+import { DESK_AGENT_SYSTEM_PROMPT } from './prompt'
 
 type StreamChunk = {
     choices?: Array<{
@@ -125,6 +126,9 @@ export async function chatStream(
     const requestId = createRequestId()
     handlers.onStart(requestId)
     const url = `${env.baseUrl.replace(/\/$/, '')}/chat/completions`
+    const timeoutController = new AbortController()
+    const timer = setTimeout(() => timeoutController.abort(), 45_000)
+    const requestSignal = AbortSignal.any([signal, timeoutController.signal])
 
     try {
         const response = await fetch(url, {
@@ -138,7 +142,7 @@ export async function chatStream(
                 messages: [
                     {
                         role: 'system',
-                        content: '你是 DeskAgent 的测试助手。请用简洁中文回答。'
+                        content: DESK_AGENT_SYSTEM_PROMPT
                     },
                     ...messages
                 ],
@@ -146,7 +150,7 @@ export async function chatStream(
                 thinking: { type: 'disabled' },
                 stream: true
             }),
-            signal
+            signal: requestSignal
         })
 
         if (!response.ok) {
@@ -201,7 +205,7 @@ export async function chatStream(
                         finishReason,
                         usage
                     })
-                    return { ok: true, requestId }
+                    return { ok: true, requestId, content: fullText }
                 }
 
                 let chunk: StreamChunk
@@ -232,8 +236,18 @@ export async function chatStream(
             finishReason,
             usage
         })
-        return { ok: true, requestId }
+        return { ok: true, requestId, content: fullText }
     } catch (error) {
+        if (!signal.aborted && timeoutController.signal.aborted) {
+            const timeoutError: ChatOnceFailure = {
+                ok: false,
+                code: 'NETWORK_ERROR',
+                message: '请求超时：DeepSeek 在 45 秒内没有完成响应。'
+            }
+            handlers.onError(timeoutError)
+            return timeoutError
+        }
+
         if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
             const aborted: ChatOnceFailure = {
                 ok: false,
@@ -252,5 +266,7 @@ export async function chatStream(
         }
         handlers.onError(networkError)
         return networkError
+    } finally {
+        clearTimeout(timer)
     }
 }

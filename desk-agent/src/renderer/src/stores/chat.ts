@@ -132,10 +132,13 @@ export const useChatStore = defineStore('chat', () => {
                 return
             }
 
-            // 流可能在 invoke 返回前就已经 done。只有仍在生成时才记下 ID。
-            if (status.value === 'streaming') {
-                activeRequestId.value = result.requestId
+            const current = messages.value[messages.value.length - 1]
+            if (current?.role === 'assistant' && !current.content && result.content) {
+                current.content = result.content
             }
+
+            status.value = 'idle'
+            activeRequestId.value = ''
         } catch (err) {
             const current = messages.value[messages.value.length - 1]
             if (current?.role === 'assistant' && !current.content) {

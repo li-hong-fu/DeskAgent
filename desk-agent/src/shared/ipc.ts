@@ -6,7 +6,8 @@ export const IpcChannels = {
     cancelChatStream: 'desk-agent:cancel-chat-stream',
     delta: 'desk-agent:delta',
     done: 'desk-agent:done',
-    error: 'desk-agent:error'
+    error: 'desk-agent:error',
+    openExternal: 'desk-agent:open-external'
 } as const
 
 export type PingResult = {
@@ -55,7 +56,7 @@ export type ChatOnceFailure = {
 export type ChatOnceResult = ChatOnceSuccess | ChatOnceFailure
 
 export type ChatStreamStartResult =
-    | { ok: true; requestId: string }
+    | { ok: true; requestId: string; content: string }
     | ChatOnceFailure
 
 export type ChatDeltaEvent = {
@@ -99,4 +100,5 @@ export type DeskAgentApi = {
     onChatDelta: (listener: (event: ChatDeltaEvent) => void) => () => void
     onChatDone: (listener: (event: ChatDoneEvent) => void) => () => void
     onChatError: (listener: (event: ChatErrorEvent) => void) => () => void
+    openExternal: (url: string) => Promise<boolean>
 }

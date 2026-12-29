@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './stores/app'
 import { useChatStore } from './stores/chat'
+import AssistantMessage from './components/AssistantMessage.vue'
 
 const appStore = useAppStore()
 const chatStore = useChatStore()
@@ -43,7 +44,7 @@ watch(
     <header class="topbar">
       <div>
         <h1>DeskAgent</h1>
-        <p>Day 6：多轮流式聊天</p>
+        <p>桌面工作区助理 · 第一周聊天版</p>
       </div>
       <div class="status">
         <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -60,7 +61,9 @@ watch(
 
       <article v-for="message in chatStore.messages" :key="message.id" class="bubble" :class="message.role">
         <header>{{ message.role === 'user' ? '你' : '助手' }}</header>
-        <p>{{ message.content || (chatStore.isStreaming ? '...' : '') }}</p>
+        <p v-if="message.role === 'user'">{{ message.content }}</p>
+        <AssistantMessage v-else :content="message.content"
+          :streaming="chatStore.isStreaming && message.id === chatStore.messages[chatStore.messages.length - 1]?.id" />
       </article>
     </main>
 
