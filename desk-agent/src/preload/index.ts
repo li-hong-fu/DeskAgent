@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IpcChannels, type DeskAgentApi, type PingResult } from '../shared/ipc'
+import { IpcChannels, type ConfigStatus, type DeskAgentApi, type PingResult } from '../shared/ipc'
 
 const deskAgent: DeskAgentApi = {
-  ping: (): Promise<PingResult> => ipcRenderer.invoke(IpcChannels.ping)
+  ping: (): Promise<PingResult> => ipcRenderer.invoke(IpcChannels.ping),
+  getConfigStatus: (): Promise<ConfigStatus> => ipcRenderer.invoke(IpcChannels.getConfigStatus)
 }
 
 if (process.contextIsolated) {

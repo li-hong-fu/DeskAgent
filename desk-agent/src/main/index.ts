@@ -2,7 +2,11 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { IpcChannels, type PingResult } from '../shared/ipc'
+import { IpcChannels, type ConfigStatus, type PingResult } from '../shared/ipc'
+import { hasApiKey, loadEnvFile, readDeepSeekEnv } from './env'
+
+const envLoadResult = loadEnvFile()
+const deepSeekEnv = readDeepSeekEnv(envLoadResult.loaded)
 
 function registerIpcHandlers(): void {
   ipcMain.handle(IpcChannels.ping, (): PingResult => {
@@ -13,13 +17,22 @@ function registerIpcHandlers(): void {
       at: new Date().toDateString()
     }
   })
+
+  ipcMain.handle(IpcChannels.getConfigStatus, (): ConfigStatus => {
+    return {
+      hasApiKey: hasApiKey(deepSeekEnv.apiKey),
+      baseUrl: deepSeekEnv.baseUrl,
+      model: deepSeekEnv.model,
+      envFileLoaded: deepSeekEnv.envFileLoaded
+    }
+  })
 }
 
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 960,
+    height: 680,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -27,7 +40,7 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   })
 
@@ -55,6 +68,15 @@ function createWindow(): void {
 app.whenReady().then(() => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.deskagent.app')
+
+  console.log('[desk-agent] env file loaded:', envLoadResult.loaded)
+  console.log('[desk-agent] DEEPSEEK_API_KEY configured:', hasApiKey(deepSeekEnv.apiKey))
+  console.log('[desk-agent] DEEPSEEK_BASE_URL:', deepSeekEnv.baseUrl)
+  console.log('[desk-agent] DEEPSEEK_MODEL:', deepSeekEnv.model)
+
+  if (!hasApiKey(deepSeekEnv.apiKey)) {
+    console.error('[desk-agent] 未检测到 DEEPSEEK_API_KEY。请检查项目根目录的 .env 文件。')
+  }
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

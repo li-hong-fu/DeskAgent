@@ -1,11 +1,15 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import type { PingResult } from '../../../shared/ipc'
+import { computed, ref } from 'vue'
+import type { ConfigStatus, PingResult } from '../../../shared/ipc'
 
 export const useAppStore = defineStore('app', () => {
     const pingResult = ref<PingResult | null>(null)
     const pingError = ref('')
     const pinging = ref(false)
+    const configStatus = ref<ConfigStatus | null>(null)
+    const configError = ref('')
+
+    const apiKeyReady = computed(() => configStatus.value?.hasApiKey === true)
 
     async function pingMain(): Promise<void> {
         pinging.value = true
@@ -20,10 +24,25 @@ export const useAppStore = defineStore('app', () => {
         }
     }
 
+    async function loadConfigStatus(): Promise<void> {
+        configError.value = ''
+
+        try {
+            configStatus.value = await window.deskAgent.getConfigStatus()
+        } catch (error) {
+            configStatus.value = null
+            configError.value = error instanceof Error ? error.message : String(error)
+        }
+    }
+
     return {
         pingResult,
         pingError,
         pinging,
-        pingMain
+        configStatus,
+        configError,
+        apiKeyReady,
+        pingMain,
+        loadConfigStatus
     }
 })

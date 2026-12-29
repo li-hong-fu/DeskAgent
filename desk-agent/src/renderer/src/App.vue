@@ -5,18 +5,40 @@ import { useAppStore } from './stores/app'
 const appStore = useAppStore()
 const nodeAccess = ref('尚未检测')
 
-onMounted(() => {
+onMounted(async () => {
   const rendererRequire = (globalThis as { require?: unknown }).require
   nodeAccess.value = typeof rendererRequire === 'function'
     ? '检测到 require，当前渲染进程不安全'
     : '未检测到 require，渲染进程不能直接使用 Node'
+
+  await appStore.loadConfigStatus()
 })
 </script>
 
 <template>
   <main class="page">
     <h1>DeskAgent</h1>
-    <p>Day 2：Electron + Vue 3 + TypeScript 工程已启动。</p>
+    <p>Day 3：DeepSeek 配置只保存在主进程。</p>
+
+    <section class="card">
+      <h2>模型配置</h2>
+      <p v-if="appStore.configError" class="error">{{ appStore.configError }}</p>
+      <template v-else-if="appStore.configStatus">
+        <p>
+          API Key：
+          <strong :class="appStore.apiKeyReady ? 'ok' : 'error'">
+            {{ appStore.apiKeyReady ? '已配置' : '未配置' }}
+          </strong>
+        </p>
+        <p>Base URL：{{ appStore.configStatus.baseUrl }}</p>
+        <p>模型：{{ appStore.configStatus.model }}</p>
+        <p>已加载 .env：{{ appStore.configStatus.envFileLoaded ? '是' : '否' }}</p>
+        <p v-if="!appStore.apiKeyReady" class="error">
+          未检测到 DEEPSEEK_API_KEY。请在项目根目录创建 .env，填入 Key 后重启应用。
+        </p>
+      </template>
+      <p v-else>正在读取配置状态...</p>
+    </section>
 
     <section class="card">
       <h2>IPC 检测</h2>
@@ -65,6 +87,10 @@ button {
 button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.ok {
+  color: #047857;
 }
 
 .error {
