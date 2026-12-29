@@ -18,7 +18,7 @@ onMounted(async () => {
 <template>
   <main class="page">
     <h1>DeskAgent</h1>
-    <p>Day 3：DeepSeek 配置只保存在主进程。</p>
+    <p>Day 4：第一次非流式调用 DeepSeek。</p>
 
     <section class="card">
       <h2>模型配置</h2>
@@ -32,12 +32,33 @@ onMounted(async () => {
         </p>
         <p>Base URL：{{ appStore.configStatus.baseUrl }}</p>
         <p>模型：{{ appStore.configStatus.model }}</p>
-        <p>已加载 .env：{{ appStore.configStatus.envFileLoaded ? '是' : '否' }}</p>
-        <p v-if="!appStore.apiKeyReady" class="error">
-          未检测到 DEEPSEEK_API_KEY。请在项目根目录创建 .env，填入 Key 后重启应用。
-        </p>
       </template>
-      <p v-else>正在读取配置状态...</p>
+    </section>
+
+    <section class="card">
+      <h2>发送测试消息</h2>
+      <textarea v-model="appStore.chatInput" rows="4" placeholder="输入要发给模型的话" />
+      <button type="button" :disabled="appStore.chatting || !appStore.apiKeyReady" @click="appStore.sendTestMessage">
+        {{ appStore.chatting ? '正在请求...' : '发送测试消息' }}
+      </button>
+
+      <p v-if="!appStore.apiKeyReady" class="error">
+        未配置 API Key，已禁用发送。请先完成第 3 章的 .env 配置。
+      </p>
+
+      <div v-if="appStore.chatResult?.ok" class="reply">
+        <p><strong>模型回复：</strong></p>
+        <p>{{ appStore.chatResult.content }}</p>
+        <p class="meta">
+          模型：{{ appStore.chatResult.model }}
+          ｜ finish_reason：{{ appStore.chatResult.finishReason ?? 'unknown' }}
+          ｜ tokens：{{ appStore.chatResult.usage?.totalTokens ?? 'unknown' }}
+        </p>
+      </div>
+
+      <p v-else-if="appStore.chatResult && !appStore.chatResult.ok" class="error">
+        {{ appStore.chatResult.message }}
+      </p>
     </section>
 
     <section class="card">
@@ -54,7 +75,7 @@ onMounted(async () => {
     <section class="card">
       <h2>安全检测</h2>
       <p>{{ nodeAccess }}</p>
-      <p>页面只能通过 <code>window.deskAgent</code> 调用主进程。</p>
+      <p>页面只把用户文本交给主进程，不接触 API Key。</p>
     </section>
   </main>
 </template>
@@ -75,6 +96,17 @@ onMounted(async () => {
   border-radius: 12px;
 }
 
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  resize: vertical;
+  font: inherit;
+}
+
 button {
   padding: 8px 14px;
   border: 0;
@@ -87,6 +119,19 @@ button {
 button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.reply {
+  margin-top: 16px;
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+
+.meta {
+  color: #6b7280;
+  font-size: 13px;
 }
 
 .ok {

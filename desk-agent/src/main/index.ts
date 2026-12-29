@@ -2,8 +2,9 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { IpcChannels, type ConfigStatus, type PingResult } from '../shared/ipc'
+import { IpcChannels, type ChatOnceResult, type ConfigStatus, type PingResult } from '../shared/ipc'
 import { hasApiKey, loadEnvFile, readDeepSeekEnv } from './env'
+import { chatOnce } from './llm/chat'
 
 const envLoadResult = loadEnvFile()
 const deepSeekEnv = readDeepSeekEnv(envLoadResult.loaded)
@@ -25,6 +26,18 @@ function registerIpcHandlers(): void {
       model: deepSeekEnv.model,
       envFileLoaded: deepSeekEnv.envFileLoaded
     }
+  })
+
+  ipcMain.handle(IpcChannels.chatOnce, async (_event, userText: unknown): Promise<ChatOnceResult> => {
+    if (typeof userText !== 'string') {
+      return {
+        ok: false,
+        code: 'BAD_REQUEST',
+        message: '消息格式错误：必须是字符串。'
+      }
+    }
+
+    return chatOnce(deepSeekEnv, userText)
   })
 }
 

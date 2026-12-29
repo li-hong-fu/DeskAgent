@@ -8,6 +8,9 @@ export const useAppStore = defineStore('app', () => {
     const pinging = ref(false)
     const configStatus = ref<ConfigStatus | null>(null)
     const configError = ref('')
+    const chatInput = ref('用一句话介绍你自己。')
+    const chatResult = ref<ChatOnceResult | null>(null)
+    const chatting = ref(false)
 
     const apiKeyReady = computed(() => configStatus.value?.hasApiKey === true)
 
@@ -35,6 +38,23 @@ export const useAppStore = defineStore('app', () => {
         }
     }
 
+    async function sendTestMessage(): Promise<void> {
+        chatting.value = true
+        chatResult.value = null
+
+        try {
+            chatResult.value = await window.deskAgent.chatOnce(chatInput.value)
+        } catch (error) {
+            chatResult.value = {
+                ok: false,
+                code: 'UNKNOWN_ERROR',
+                message: error instanceof Error ? error.message : String(error)
+            }
+        } finally {
+            chatting.value = false
+        }
+    }
+
     return {
         pingResult,
         pingError,
@@ -42,7 +62,11 @@ export const useAppStore = defineStore('app', () => {
         configStatus,
         configError,
         apiKeyReady,
+        chatInput,
+        chatResult,
+        chatting,
         pingMain,
-        loadConfigStatus
+        loadConfigStatus,
+        sendTestMessage
     }
 })
