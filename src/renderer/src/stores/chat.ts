@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type {
     AgentHistoryMessage,
+    AgentRuntime,
     AgentToolTrace,
     ChatMessage,
     PermissionRequestEvent
@@ -143,7 +144,7 @@ export const useChatStore = defineStore("chat", () => {
         await window.deskAgent.respondPermission({ permissionId, allowed: false });
     }
 
-    async function send(): Promise<void> {
+    async function send(runtime: AgentRuntime = "manual"): Promise<void> {
         const content = draft.value.trim();
         if (!content || isRunning.value) return;
 
@@ -169,9 +170,11 @@ export const useChatStore = defineStore("chat", () => {
         });
 
         try {
-            const result = await window.deskAgent.runAgentTurn(
-                toPlainHistory([...history.value, { role: "user", content }])
-            );
+            const nextHistory = toPlainHistory([...history.value, { role: "user", content }]);
+            const result = await window.deskAgent.runAgentTurn({
+                messages: nextHistory,
+                runtime
+            });
             const current = currentAssistant();
 
             if (!result.ok) {

@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { getWorkspaceRoot, setWorkspaceRoot } from "../workspace";
-import type { SelectWorkspaceResult, WorkspaceStatus } from "../../shared/ipc";
+import type { RunAgentTurnInput, SelectWorkspaceResult, WorkspaceStatus } from "../../shared/ipc";
 import type { DeepSeekEnv } from "../env";
 import { hasApiKey } from "../env";
 import { chatOnce } from "../llm/chat";
@@ -21,8 +21,10 @@ import {
     type ToolChoice
 } from "../../shared/ipc";
 import { runAgentLoop } from "../llm/agent-loop";
+import { runAiSdkAgentLoop } from "../llm/agent-loop-ai-sdk";
 import type {
     AgentHistoryMessage,
+    AgentLoopEvent,
     AgentLoopResult,
     PermissionRespondInput
 } from "../../shared/ipc";
@@ -224,7 +226,26 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     ipcMain.handle(
         IpcChannels.runAgentTurn,
         async (event, payload: unknown): Promise<AgentLoopResult> => {
-            if (!Array.isArray(payload)) {
+            if (!payload || typeof payload !== "object") {
+                return {
+                    ok: false,
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误。"
+                };
+            }
+
+            const runtime = (payload as RunAgentTurnInput).runtime;
+            const rawMessages = (payload as RunAgentTurnInput).messages;
+
+            if (runtime !== "manual" && runtime !== "ai-sdk") {
+                return {
+                    ok: false,
+                    code: "BAD_REQUEST",
+                    message: "runtime 只能是 manual 或 ai-sdk。"
+                };
+            }
+
+            if (!Array.isArray(rawMessages)) {
                 return {
                     ok: false,
                     code: "BAD_REQUEST",
@@ -232,7 +253,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
                 };
             }
 
-            const messages = payload.filter(isAgentHistoryMessage);
+            const messages = rawMessages.filter(isAgentHistoryMessage);
             if (messages.length === 0) {
                 return {
                     ok: false,
@@ -245,15 +266,14 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             const controller = new AbortController();
             options.setActiveTurnController(controller);
 
-            const result = await runAgentLoop(
-                env,
-                messages,
-                controller.signal,
-                (loopEvent) => {
-                    sendToRenderer(event.sender, IpcChannels.agentLoopEvent, loopEvent);
-                },
-                event.sender
-            );
+            const emit = (loopEvent: AgentLoopEvent): void => {
+                sendToRenderer(event.sender, IpcChannels.agentLoopEvent, loopEvent);
+            };
+
+            const result =
+                runtime === "ai-sdk"
+                    ? await runAiSdkAgentLoop(env, messages, controller.signal, emit, event.sender)
+                    : await runAgentLoop(env, messages, controller.signal, emit, event.sender);
 
             if (options.getActiveTurnController() === controller) {
                 options.setActiveTurnController(null);

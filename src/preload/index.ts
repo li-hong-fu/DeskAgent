@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
-    AgentHistoryMessage,
     AgentLoopEvent,
     AgentLoopResult,
     AgentTurnStatusEvent,
@@ -9,6 +8,7 @@ import {
     IpcChannels,
     PermissionRequestEvent,
     PermissionRespondInput,
+    RunAgentTurnInput,
     SelectWorkspaceResult,
     WorkspaceStatus,
     type ChatDeltaEvent,
@@ -51,8 +51,8 @@ const deskAgent: DeskAgentApi = {
         ipcRenderer.invoke(IpcChannels.openExternal, url),
     probeToolCall: (input: ProbeToolCallInput): Promise<ProbeToolCallResult> =>
         ipcRenderer.invoke(IpcChannels.probeToolCall, input),
-    runAgentTurn: (messages: AgentHistoryMessage[]): Promise<AgentLoopResult> =>
-        ipcRenderer.invoke(IpcChannels.runAgentTurn, messages),
+    runAgentTurn: (input: RunAgentTurnInput): Promise<AgentLoopResult> =>
+        ipcRenderer.invoke(IpcChannels.runAgentTurn, input),
     onAgentLoopEvent: (listener) => subscribe<AgentLoopEvent>(IpcChannels.agentLoopEvent, listener),
     cancelAgentTurn: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelAgentTurn),
     onAgentTurnStatus: (listener) =>

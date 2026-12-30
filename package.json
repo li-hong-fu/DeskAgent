@@ -21,8 +21,10 @@
     "build:linux": "npm run build && electron-builder --linux"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "ai": "^7.1.22",
     "dompurify": "^3.5.2",
     "dotenv": "^18.0.10",
     "markdown-it": "^15.2.2",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { parseCommandTrace } from "./lib/command-trace";
+import { parseCommandTrace, type CommandTraceView } from "./lib/command-trace";
+import type { AgentRuntime } from "../../shared/ipc";
 import { useAppStore } from "./stores/app";
 import { useChatStore } from "./stores/chat";
 import AssistantMessage from "./components/AssistantMessage.vue";
@@ -28,10 +29,14 @@ async function scrollToBottom(): Promise<void> {
     el.scrollTop = el.scrollHeight;
 }
 
+async function onSend(): Promise<void> {
+    await chatStore.send(appStore.runtime);
+}
+
 function onKeydown(event: KeyboardEvent): void {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        void chatStore.send();
+        void onSend();
     }
 }
 
@@ -42,7 +47,15 @@ async function onChooseWorkspace(): Promise<void> {
     }
 }
 
-function commandView(result: string) {
+function onRuntimeChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value !== "manual" && value !== "ai-sdk") return;
+    if (value === appStore.runtime) return;
+    appStore.setRuntime(value as AgentRuntime);
+    chatStore.resetConversation();
+}
+
+function commandView(result: string): CommandTraceView | null {
     return parseCommandTrace(result);
 }
 
@@ -69,7 +82,7 @@ watch(
         <header class="topbar">
             <div>
                 <h1>DeskAgent</h1>
-                <p>桌面工作区助理 · MVP</p>
+                <p>桌面工作区助理 · 可切换运行时</p>
             </div>
             <div class="status">
                 <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -82,6 +95,13 @@ watch(
         <section class="workspace-bar">
             <p>工作区：{{ appStore.workspaceRoot || "未设置" }}</p>
             <button type="button" @click="onChooseWorkspace">选择工作区</button>
+            <label class="runtime-switch">
+                运行时
+                <select :value="appStore.runtime" @change="onRuntimeChange">
+                    <option value="manual">手写循环</option>
+                    <option value="ai-sdk">AI SDK</option>
+                </select>
+            </label>
             <p v-if="appStore.workspaceError" class="error">{{ appStore.workspaceError }}</p>
         </section>
 
@@ -167,7 +187,7 @@ watch(
                 <button
                     type="button"
                     :disabled="!appStore.apiKeyReady || !chatStore.canSend"
-                    @click="chatStore.send"
+                    @click="onSend"
                 >
                     发送
                 </button>
@@ -214,6 +234,23 @@ watch(
     margin: 0 0 8px;
     color: #6b7280;
     font-size: 13px;
+}
+
+.runtime-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0 12px;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.runtime-switch select {
+    padding: 6px 8px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font: inherit;
+    background: white;
 }
 
 .topbar,

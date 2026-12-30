@@ -250,6 +250,13 @@ export type PermissionRespondInput = {
     allowed: boolean;
 };
 
+export type AgentRuntime = "manual" | "ai-sdk";
+
+export type RunAgentTurnInput = {
+    messages: AgentHistoryMessage[];
+    runtime: AgentRuntime;
+};
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>;
     getConfigStatus: () => Promise<ConfigStatus>;
@@ -261,7 +268,7 @@ export type DeskAgentApi = {
     onChatError: (listener: (event: ChatErrorEvent) => void) => () => void;
     openExternal: (url: string) => Promise<boolean>;
     probeToolCall: (input: ProbeToolCallInput) => Promise<ProbeToolCallResult>;
-    runAgentTurn: (messages: AgentHistoryMessage[]) => Promise<AgentLoopResult>;
+    runAgentTurn: (input: RunAgentTurnInput) => Promise<AgentLoopResult>;
     onAgentLoopEvent: (listener: (event: AgentLoopEvent) => void) => () => void;
     cancelAgentTurn: () => Promise<void>;
     onAgentTurnStatus: (listener: (event: AgentTurnStatusEvent) => void) => () => void;
