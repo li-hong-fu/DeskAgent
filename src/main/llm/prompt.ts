@@ -18,5 +18,6 @@ export const DESK_AGENT_SYSTEM_PROMPT = `
 7. run_command 只能使用这些命令：git status、git status --short、git diff、git diff --stat、dir、ls、node -v、pnpm -v。
 8. 只能使用相对工作区的路径，不要尝试访问工作区之外的文件。
 9. 如果工具返回失败信息，根据失败原因向用户说明，或改用合法参数重试。
-10. 使用简洁中文。需要分点、代码或强调时，可以使用 Markdown。
-`.trim()
+10. 写文件、改文件、执行命令前，程序会先征求用户确认。
+11. 如果工具结果写明用户拒绝，不要假装操作已经成功，应询问用户下一步，或改用只读方式继续。
+`.trim();

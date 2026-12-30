@@ -1,12 +1,12 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { getWorkspaceRoot, setWorkspaceRoot } from '../workspace'
-import type { SelectWorkspaceResult, WorkspaceStatus } from '../../shared/ipc'
-import type { DeepSeekEnv } from '../env'
-import { hasApiKey } from '../env'
-import { chatOnce } from '../llm/chat'
-import { chatStream } from '../llm/stream'
+import { BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { getWorkspaceRoot, setWorkspaceRoot } from "../workspace";
+import type { SelectWorkspaceResult, WorkspaceStatus } from "../../shared/ipc";
+import type { DeepSeekEnv } from "../env";
+import { hasApiKey } from "../env";
+import { chatOnce } from "../llm/chat";
+import { chatStream } from "../llm/stream";
 
-import { probeToolCall } from '../llm/probe'
+import { probeToolCall } from "../llm/probe";
 import {
     IpcChannels,
     type ChatRequestMessage,
@@ -19,76 +19,77 @@ import {
     type ProbeToolCallInput,
     type ProbeToolCallResult,
     type ToolChoice
-} from '../../shared/ipc'
-import { runAgentLoop } from '../llm/agent-loop'
-import type { AgentHistoryMessage, AgentLoopEvent, AgentLoopResult } from '../../shared/ipc'
-import { executeToolCall } from '../llm/execute'
+} from "../../shared/ipc";
+import { runAgentLoop } from "../llm/agent-loop";
+import type {
+    AgentHistoryMessage,
+    AgentLoopResult,
+    PermissionRespondInput
+} from "../../shared/ipc";
+import { executeToolCall } from "../llm/execute";
+import { resolvePermission } from "../permission";
 
 type RegisterIpcOptions = {
-    env: DeepSeekEnv
-    abortActiveStream: () => void
-    setActiveStreamController: (controller: AbortController | null) => void
-    getActiveStreamController: () => AbortController | null
-    abortActiveTurn: () => void
-    setActiveTurnController: (controller: AbortController | null) => void
-    getActiveTurnController: () => AbortController | null
-}
+    env: DeepSeekEnv;
+    abortActiveStream: () => void;
+    setActiveStreamController: (controller: AbortController | null) => void;
+    getActiveStreamController: () => AbortController | null;
+    abortActiveTurn: () => void;
+    setActiveTurnController: (controller: AbortController | null) => void;
+    getActiveTurnController: () => AbortController | null;
+};
 
-function sendToRenderer(
-    sender: Electron.WebContents,
-    channel: string,
-    payload: unknown
-): void {
+function sendToRenderer(sender: Electron.WebContents, channel: string, payload: unknown): void {
     if (!sender.isDestroyed()) {
-        sender.send(channel, payload)
+        sender.send(channel, payload);
     }
 }
 
 function isChatRequestMessage(value: unknown): value is ChatRequestMessage {
-    if (!value || typeof value !== 'object') return false
-    const role = (value as { role?: unknown }).role
-    const content = (value as { content?: unknown }).content
-    return (role === 'user' || role === 'assistant') && typeof content === 'string'
+    if (!value || typeof value !== "object") return false;
+    const role = (value as { role?: unknown }).role;
+    const content = (value as { content?: unknown }).content;
+    return (role === "user" || role === "assistant") && typeof content === "string";
 }
 
 function isSafeHttpUrl(url: string): boolean {
     try {
-        const parsed = new URL(url)
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+        const parsed = new URL(url);
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
     } catch {
-        return false
+        return false;
     }
 }
 
 function isAgentHistoryMessage(value: unknown): value is AgentHistoryMessage {
-    if (!value || typeof value !== 'object') return false
-    const role = (value as { role?: unknown }).role
+    if (!value || typeof value !== "object") return false;
+    const role = (value as { role?: unknown }).role;
 
-    if (role === 'user' || role === 'assistant') {
-        return typeof (value as { content?: unknown }).content === 'string'
+    if (role === "user" || role === "assistant") {
+        return typeof (value as { content?: unknown }).content === "string";
     }
 
-    if (role === 'tool') {
+    if (role === "tool") {
         return (
-            typeof (value as { tool_call_id?: unknown }).tool_call_id === 'string' &&
-            typeof (value as { content?: unknown }).content === 'string'
-        )
+            typeof (value as { tool_call_id?: unknown }).tool_call_id === "string" &&
+            typeof (value as { content?: unknown }).content === "string"
+        );
     }
 
-    return false
+    return false;
 }
 
 export function registerIpcHandlers(options: RegisterIpcOptions): void {
-    const { env } = options
+    const { env } = options;
 
     ipcMain.handle(IpcChannels.ping, (): PingResult => {
         return {
             ok: true,
-            message: 'pong',
-            from: 'main',
+            message: "pong",
+            from: "main",
             at: new Date().toISOString()
-        }
-    })
+        };
+    });
 
     ipcMain.handle(IpcChannels.getConfigStatus, (): ConfigStatus => {
         return {
@@ -96,23 +97,23 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             baseUrl: env.baseUrl,
             model: env.model,
             envFileLoaded: env.envFileLoaded
-        }
-    })
+        };
+    });
 
     ipcMain.handle(
         IpcChannels.chatOnce,
         async (_event, userText: unknown): Promise<ChatOnceResult> => {
-            if (typeof userText !== 'string') {
+            if (typeof userText !== "string") {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '消息格式错误：必须是字符串。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误：必须是字符串。"
+                };
             }
 
-            return chatOnce(env, userText)
+            return chatOnce(env, userText);
         }
-    )
+    );
 
     ipcMain.handle(
         IpcChannels.startChatStream,
@@ -120,40 +121,40 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             if (!Array.isArray(payload)) {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '消息格式错误：必须是消息数组。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误：必须是消息数组。"
+                };
             }
 
-            const messages = payload.filter(isChatRequestMessage)
+            const messages = payload.filter(isChatRequestMessage);
             if (messages.length === 0) {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '消息格式错误：至少需要一条有效的 user / assistant 消息。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误：至少需要一条有效的 user / assistant 消息。"
+                };
             }
 
-            options.abortActiveStream()
-            const controller = new AbortController()
-            options.setActiveStreamController(controller)
-            let requestId = ''
+            options.abortActiveStream();
+            const controller = new AbortController();
+            options.setActiveStreamController(controller);
+            let requestId = "";
 
             const result = await chatStream(env, messages, controller.signal, {
                 onStart: (id) => {
-                    requestId = id
+                    requestId = id;
                 },
                 onDelta: (text) => {
                     sendToRenderer(event.sender, IpcChannels.delta, {
                         requestId,
                         text
-                    })
+                    });
                 },
                 onDone: (doneEvent) => {
                     sendToRenderer(event.sender, IpcChannels.done, {
                         requestId,
                         ...doneEvent
-                    })
+                    });
                 },
                 onError: (error) => {
                     sendToRenderer(event.sender, IpcChannels.error, {
@@ -161,64 +162,64 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
                         code: error.code,
                         message: error.message,
                         status: error.status
-                    })
+                    });
                 }
-            })
+            });
 
             if (options.getActiveStreamController() === controller) {
-                options.setActiveStreamController(null)
+                options.setActiveStreamController(null);
             }
 
-            return result
+            return result;
         }
-    )
+    );
 
     ipcMain.handle(IpcChannels.cancelChatStream, async (): Promise<void> => {
-        options.abortActiveStream()
-    })
+        options.abortActiveStream();
+    });
 
     ipcMain.handle(IpcChannels.openExternal, async (_event, url: unknown): Promise<boolean> => {
-        if (typeof url !== 'string' || !isSafeHttpUrl(url)) {
-            return false
+        if (typeof url !== "string" || !isSafeHttpUrl(url)) {
+            return false;
         }
 
-        await shell.openExternal(url)
-        return true
-    })
+        await shell.openExternal(url);
+        return true;
+    });
 
     ipcMain.handle(
         IpcChannels.probeToolCall,
         async (_event, payload: unknown): Promise<ProbeToolCallResult> => {
-            if (!payload || typeof payload !== 'object') {
+            if (!payload || typeof payload !== "object") {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '参数格式错误。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "参数格式错误。"
+                };
             }
 
-            const userText = (payload as ProbeToolCallInput).userText
-            const toolChoice = (payload as ProbeToolCallInput).toolChoice
+            const userText = (payload as ProbeToolCallInput).userText;
+            const toolChoice = (payload as ProbeToolCallInput).toolChoice;
 
-            if (typeof userText !== 'string') {
+            if (typeof userText !== "string") {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: 'userText 必须是字符串。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "userText 必须是字符串。"
+                };
             }
 
-            if (toolChoice !== 'auto' && toolChoice !== 'none') {
+            if (toolChoice !== "auto" && toolChoice !== "none") {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: 'toolChoice 只能是 auto 或 none。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "toolChoice 只能是 auto 或 none。"
+                };
             }
 
-            return probeToolCall(env, userText, toolChoice as ToolChoice)
+            return probeToolCall(env, userText, toolChoice as ToolChoice);
         }
-    )
+    );
 
     ipcMain.handle(
         IpcChannels.runAgentTurn,
@@ -226,91 +227,113 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             if (!Array.isArray(payload)) {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '消息格式错误：必须是消息数组。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误：必须是消息数组。"
+                };
             }
 
-            const messages = payload.filter(isAgentHistoryMessage)
+            const messages = payload.filter(isAgentHistoryMessage);
             if (messages.length === 0) {
                 return {
                     ok: false,
-                    code: 'BAD_REQUEST',
-                    message: '消息格式错误：至少需要一条有效消息。'
-                }
+                    code: "BAD_REQUEST",
+                    message: "消息格式错误：至少需要一条有效消息。"
+                };
             }
 
-            options.abortActiveTurn()
-            const controller = new AbortController()
-            options.setActiveTurnController(controller)
+            options.abortActiveTurn();
+            const controller = new AbortController();
+            options.setActiveTurnController(controller);
 
-            const result = await runAgentLoop(env, messages, controller.signal, (loopEvent) => {
-                sendToRenderer(event.sender, IpcChannels.agentLoopEvent, loopEvent satisfies AgentLoopEvent)
-            })
+            const result = await runAgentLoop(
+                env,
+                messages,
+                controller.signal,
+                (loopEvent) => {
+                    sendToRenderer(event.sender, IpcChannels.agentLoopEvent, loopEvent);
+                },
+                event.sender
+            );
 
             if (options.getActiveTurnController() === controller) {
-                options.setActiveTurnController(null)
+                options.setActiveTurnController(null);
             }
 
-            return result
+            return result;
         }
-    )
+    );
 
     ipcMain.handle(IpcChannels.cancelAgentTurn, async (): Promise<void> => {
-        options.abortActiveTurn()
-    })
+        options.abortActiveTurn();
+    });
 
     ipcMain.handle(
         IpcChannels.debugExecuteTool,
         async (_event, payload: unknown): Promise<DebugExecuteToolResult> => {
-            if (!payload || typeof payload !== 'object') {
-                return { ok: false, result: '参数格式错误。' }
+            if (!payload || typeof payload !== "object") {
+                return { ok: false, result: "参数格式错误。" };
             }
 
-            const name = (payload as DebugExecuteToolInput).name
-            const rawArguments = (payload as DebugExecuteToolInput).arguments
+            const name = (payload as DebugExecuteToolInput).name;
+            const rawArguments = (payload as DebugExecuteToolInput).arguments;
 
-            if (typeof name !== 'string' || typeof rawArguments !== 'string') {
-                return { ok: false, result: 'name 和 arguments 必须是字符串。' }
+            if (typeof name !== "string" || typeof rawArguments !== "string") {
+                return { ok: false, result: "name 和 arguments 必须是字符串。" };
             }
 
-            return executeToolCall(name, rawArguments)
+            return executeToolCall(name, rawArguments);
         }
-    )
+    );
 
     ipcMain.handle(IpcChannels.getWorkspace, (): WorkspaceStatus => {
-        return { workspaceRoot: getWorkspaceRoot() }
-    })
+        return { workspaceRoot: getWorkspaceRoot() };
+    });
 
     ipcMain.handle(IpcChannels.selectWorkspace, async (event): Promise<SelectWorkspaceResult> => {
-        const window = BrowserWindow.fromWebContents(event.sender)
+        const window = BrowserWindow.fromWebContents(event.sender);
         const result = window
             ? await dialog.showOpenDialog(window, {
-                title: '选择工作区目录',
-                properties: ['openDirectory']
-            })
+                  title: "选择工作区目录",
+                  properties: ["openDirectory"]
+              })
             : await dialog.showOpenDialog({
-                title: '选择工作区目录',
-                properties: ['openDirectory']
-            })
+                  title: "选择工作区目录",
+                  properties: ["openDirectory"]
+              });
 
         if (result.canceled || result.filePaths.length === 0) {
             return {
                 ok: false,
                 canceled: true,
-                message: '已取消选择工作区。'
-            }
+                message: "已取消选择工作区。"
+            };
         }
 
         try {
-            const workspaceRoot = setWorkspaceRoot(result.filePaths[0])
-            return { ok: true, workspaceRoot }
+            const workspaceRoot = setWorkspaceRoot(result.filePaths[0]);
+            return { ok: true, workspaceRoot };
         } catch (error) {
             return {
                 ok: false,
                 canceled: false,
                 message: error instanceof Error ? error.message : String(error)
-            }
+            };
         }
-    })
+    });
+
+    ipcMain.handle(
+        IpcChannels.permissionRespond,
+        async (_event, payload: unknown): Promise<void> => {
+            if (!payload || typeof payload !== "object") return;
+
+            const permissionId = (payload as PermissionRespondInput).permissionId;
+            const allowed = (payload as PermissionRespondInput).allowed;
+
+            if (typeof permissionId !== "string" || typeof allowed !== "boolean") {
+                return;
+            }
+
+            resolvePermission(permissionId, allowed);
+        }
+    );
 }
