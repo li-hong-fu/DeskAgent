@@ -1,6 +1,12 @@
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { getWorkspaceRoot, setWorkspaceRoot } from "../workspace";
-import type { RunAgentTurnInput, SelectWorkspaceResult, WorkspaceStatus } from "../../shared/ipc";
+import type {
+    RunAgentTurnInput,
+    SelectWorkspaceResult,
+    StartUiChatInput,
+    StartUiChatResult,
+    WorkspaceStatus
+} from "../../shared/ipc";
 import type { DeepSeekEnv } from "../env";
 import { hasApiKey } from "../env";
 import { chatOnce } from "../llm/chat";
@@ -30,6 +36,7 @@ import type {
 } from "../../shared/ipc";
 import { executeToolCall } from "../llm/execute";
 import { resolvePermission } from "../permission";
+import { runUiChat } from "../llm/ui-chat";
 
 type RegisterIpcOptions = {
     env: DeepSeekEnv;
@@ -354,6 +361,60 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             }
 
             resolvePermission(permissionId, allowed);
+        }
+    );
+
+    ipcMain.handle(
+        IpcChannels.startUiChat,
+        async (event, payload: unknown): Promise<StartUiChatResult> => {
+            if (!payload || typeof payload !== "object") {
+                return {
+                    ok: false,
+                    code: "BAD_REQUEST",
+                    message: "参数格式错误。"
+                };
+            }
+
+            const chatId = (payload as StartUiChatInput).chatId;
+            const messages = (payload as StartUiChatInput).messages;
+
+            if (typeof chatId !== "string" || !Array.isArray(messages)) {
+                return {
+                    ok: false,
+                    code: "BAD_REQUEST",
+                    message: "chatId 或 messages 格式错误。"
+                };
+            }
+
+            options.abortActiveTurn();
+            const controller = new AbortController();
+            options.setActiveTurnController(controller);
+
+            const result = await runUiChat({
+                env,
+                chatId,
+                messages,
+                signal: controller.signal,
+                sender: event.sender,
+                onChunk: (chunk) => {
+                    sendToRenderer(event.sender, IpcChannels.uiChatChunk, { chatId, chunk });
+                }
+            });
+
+            if (options.getActiveTurnController() === controller) {
+                options.setActiveTurnController(null);
+            }
+
+            if (!result.ok) {
+                sendToRenderer(event.sender, IpcChannels.uiChatError, {
+                    chatId,
+                    message: result.message
+                });
+                return result;
+            }
+
+            sendToRenderer(event.sender, IpcChannels.uiChatDone, { chatId });
+            return { ok: true };
         }
     );
 }

@@ -4,6 +4,7 @@ import { parseCommandTrace, type CommandTraceView } from "./lib/command-trace";
 import type { AgentRuntime } from "../../shared/ipc";
 import { useAppStore } from "./stores/app";
 import { useChatStore } from "./stores/chat";
+import AiSdkChat from "./components/AiSdkChat.vue";
 import AssistantMessage from "./components/AssistantMessage.vue";
 import PermissionDialog from "./components/PermissionDialog.vue";
 import ToolProbePanel from "./components/ToolProbePanel.vue";
@@ -11,6 +12,7 @@ import ToolProbePanel from "./components/ToolProbePanel.vue";
 const appStore = useAppStore();
 const chatStore = useChatStore();
 const listRef = ref<HTMLElement | null>(null);
+const aiChatKey = ref(0);
 
 const invalidArgResult = ref("");
 
@@ -40,10 +42,15 @@ function onKeydown(event: KeyboardEvent): void {
     }
 }
 
+function clearBothConversations(): void {
+    chatStore.resetConversation();
+    aiChatKey.value += 1;
+}
+
 async function onChooseWorkspace(): Promise<void> {
     const changed = await appStore.chooseWorkspace();
     if (changed) {
-        chatStore.resetConversation();
+        clearBothConversations();
     }
 }
 
@@ -51,8 +58,12 @@ function onRuntimeChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     if (value !== "manual" && value !== "ai-sdk") return;
     if (value === appStore.runtime) return;
+    void chatStore.stop();
     appStore.setRuntime(value as AgentRuntime);
-    chatStore.resetConversation();
+    clearBothConversations();
+    if (value === "ai-sdk") {
+        chatStore.bindPermissionListener();
+    }
 }
 
 function commandView(result: string): CommandTraceView | null {
@@ -62,6 +73,9 @@ function commandView(result: string): CommandTraceView | null {
 onMounted(async () => {
     await appStore.loadConfigStatus();
     await appStore.loadWorkspace();
+    if (appStore.runtime === "ai-sdk") {
+        chatStore.bindPermissionListener();
+    }
     await scrollToBottom();
 });
 
@@ -82,7 +96,7 @@ watch(
         <header class="topbar">
             <div>
                 <h1>DeskAgent</h1>
-                <p>桌面工作区助理 · 可切换运行时</p>
+                <p>桌面工作区助理 · Tool Parts UI</p>
             </div>
             <div class="status">
                 <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -110,7 +124,9 @@ watch(
             <ToolProbePanel />
         </details>
 
-        <main ref="listRef" class="message-list">
+        <AiSdkChat v-if="appStore.runtime === 'ai-sdk'" :key="aiChatKey" />
+
+        <main v-else ref="listRef" class="message-list">
             <p v-if="chatStore.messages.length === 0" class="empty">
                 开始提问吧。Enter 发送，Shift+Enter 换行。
             </p>
@@ -168,7 +184,7 @@ watch(
             </article>
         </main>
 
-        <footer class="composer">
+        <footer v-if="appStore.runtime === 'manual'" class="composer">
             <p v-if="chatStore.statusText" class="status-line">{{ chatStore.statusText }}</p>
             <p v-if="chatStore.error" class="error">
                 {{ chatStore.error }}
@@ -222,6 +238,11 @@ watch(
     background: #f3f4f6;
     color: #111827;
     font-family: "Segoe UI", sans-serif;
+}
+
+.shell :deep(.chat) {
+    min-height: 0;
+    height: 100%;
 }
 
 .workspace-bar {

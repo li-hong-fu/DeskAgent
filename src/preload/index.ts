@@ -10,6 +10,11 @@ import {
     PermissionRespondInput,
     RunAgentTurnInput,
     SelectWorkspaceResult,
+    StartUiChatInput,
+    StartUiChatResult,
+    UiChatChunkEvent,
+    UiChatDoneEvent,
+    UiChatErrorEvent,
     WorkspaceStatus,
     type ChatDeltaEvent,
     type ChatDoneEvent,
@@ -65,7 +70,12 @@ const deskAgent: DeskAgentApi = {
     onPermissionRequest: (listener) =>
         subscribe<PermissionRequestEvent>(IpcChannels.permissionRequest, listener),
     respondPermission: (input: PermissionRespondInput): Promise<void> =>
-        ipcRenderer.invoke(IpcChannels.permissionRespond, input)
+        ipcRenderer.invoke(IpcChannels.permissionRespond, input),
+    startUiChat: (input: StartUiChatInput): Promise<StartUiChatResult> =>
+        ipcRenderer.invoke(IpcChannels.startUiChat, input),
+    onUiChatChunk: (listener) => subscribe<UiChatChunkEvent>(IpcChannels.uiChatChunk, listener),
+    onUiChatDone: (listener) => subscribe<UiChatDoneEvent>(IpcChannels.uiChatDone, listener),
+    onUiChatError: (listener) => subscribe<UiChatErrorEvent>(IpcChannels.uiChatError, listener)
 };
 
 if (process.contextIsolated) {

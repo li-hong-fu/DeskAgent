@@ -17,7 +17,11 @@ export const IpcChannels = {
     getWorkspace: "desk-agent:get-workspace",
     selectWorkspace: "desk-agent:select-workspace",
     permissionRequest: "desk-agent:permission-request",
-    permissionRespond: "desk-agent:permission-respond"
+    permissionRespond: "desk-agent:permission-respond",
+    startUiChat: "desk-agent:start-ui-chat",
+    uiChatChunk: "desk-agent:ui-chat-chunk",
+    uiChatDone: "desk-agent:ui-chat-done",
+    uiChatError: "desk-agent:ui-chat-error"
 } as const;
 
 export type PingResult = {
@@ -257,6 +261,27 @@ export type RunAgentTurnInput = {
     runtime: AgentRuntime;
 };
 
+export type StartUiChatInput = {
+    chatId: string;
+    messages: unknown[];
+};
+
+export type UiChatChunkEvent = {
+    chatId: string;
+    chunk: unknown;
+};
+
+export type UiChatDoneEvent = {
+    chatId: string;
+};
+
+export type UiChatErrorEvent = {
+    chatId: string;
+    message: string;
+};
+
+export type StartUiChatResult = { ok: true } | ChatOnceFailure;
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>;
     getConfigStatus: () => Promise<ConfigStatus>;
@@ -277,4 +302,8 @@ export type DeskAgentApi = {
     selectWorkspace: () => Promise<SelectWorkspaceResult>;
     onPermissionRequest: (listener: (event: PermissionRequestEvent) => void) => () => void;
     respondPermission: (input: PermissionRespondInput) => Promise<void>;
+    startUiChat: (input: StartUiChatInput) => Promise<StartUiChatResult>;
+    onUiChatChunk: (listener: (event: UiChatChunkEvent) => void) => () => void;
+    onUiChatDone: (listener: (event: UiChatDoneEvent) => void) => () => void;
+    onUiChatError: (listener: (event: UiChatErrorEvent) => void) => () => void;
 };

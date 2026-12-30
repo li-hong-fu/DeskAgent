@@ -130,6 +130,14 @@ export const useChatStore = defineStore("chat", () => {
         stopPermission = null;
     }
 
+    function bindPermissionListener(): void {
+        stopPermission?.();
+        stopPermission = window.deskAgent.onPermissionRequest((event) => {
+            permissionRequest.value = event;
+            statusText.value = `等待确认：${event.toolName}`;
+        });
+    }
+
     async function allowPermission(): Promise<void> {
         if (!permissionRequest.value) return;
         const permissionId = permissionRequest.value.permissionId;
@@ -263,6 +271,7 @@ export const useChatStore = defineStore("chat", () => {
         resetConversation,
         allowPermission,
         denyPermission,
-        unbindListeners
+        unbindListeners,
+        bindPermissionListener
     };
 });
