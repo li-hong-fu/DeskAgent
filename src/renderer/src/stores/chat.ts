@@ -220,6 +220,7 @@ export const useChatStore = defineStore("chat", () => {
     async function stop(): Promise<void> {
         if (!isRunning.value) return;
         permissionRequest.value = null;
+        statusText.value = "";
         await window.deskAgent.cancelAgentTurn();
     }
 

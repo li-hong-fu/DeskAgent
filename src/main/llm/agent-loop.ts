@@ -161,10 +161,14 @@ export async function runAgentLoop(
                         result: `用户拒绝了本次 ${call.function.name} 操作。未执行该工具，工作区未被修改。`
                     };
                 } else {
-                    executed = await executeToolCall(call.function.name, call.function.arguments);
+                    executed = await executeToolCall(
+                        call.function.name,
+                        call.function.arguments,
+                        signal
+                    );
                 }
             } else {
-                executed = await executeToolCall(call.function.name, call.function.arguments);
+                executed = await executeToolCall(call.function.name, call.function.arguments, signal);
             }
 
             toolTraces.push({

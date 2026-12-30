@@ -69,7 +69,7 @@ watch(
         <header class="topbar">
             <div>
                 <h1>DeskAgent</h1>
-                <p>桌面工作区助理 · 确认流版</p>
+                <p>桌面工作区助理 · MVP</p>
             </div>
             <div class="status">
                 <span :class="appStore.apiKeyReady ? 'ok' : 'error'">

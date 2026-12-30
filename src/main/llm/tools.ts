@@ -21,7 +21,7 @@ export type RegisteredTool = {
     kind: ToolKind
     definition: ToolDefinition
     schema: z.ZodType
-    execute: (args: unknown) => Promise<string>
+    execute: (args: unknown, signal?: AbortSignal) => Promise<string>
 }
 
 const getCurrentTimeSchema = z.strictObject({})
@@ -201,9 +201,9 @@ const runCommandSchema = z.strictObject({
     command: z.string().min(1)
 })
 
-async function executeRunCommand(args: unknown): Promise<string> {
+async function executeRunCommand(args: unknown, signal?: AbortSignal): Promise<string> {
     const parsed = runCommandSchema.parse(args)
-    const result = await runAllowedCommand(parsed.command)
+    const result = await runAllowedCommand(parsed.command, signal)
     return JSON.stringify(result, null, 2)
 }
 
