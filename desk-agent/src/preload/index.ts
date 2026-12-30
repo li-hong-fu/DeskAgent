@@ -7,6 +7,8 @@ import {
   DebugExecuteToolInput,
   DebugExecuteToolResult,
   IpcChannels,
+  SelectWorkspaceResult,
+  WorkspaceStatus,
   type ChatDeltaEvent,
   type ChatDoneEvent,
   type ChatErrorEvent,
@@ -43,15 +45,13 @@ const deskAgent: DeskAgentApi = {
   onChatError: (listener) => subscribe<ChatErrorEvent>(IpcChannels.error, listener),
   openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke(IpcChannels.openExternal, url),
   probeToolCall: (input: ProbeToolCallInput): Promise<ProbeToolCallResult> => ipcRenderer.invoke(IpcChannels.probeToolCall, input),
-  runAgentTurn: (messages: AgentHistoryMessage[]): Promise<AgentLoopResult> =>
-    ipcRenderer.invoke(IpcChannels.runAgentTurn, messages),
-  onAgentLoopEvent: (listener) =>
-    subscribe<AgentLoopEvent>(IpcChannels.agentLoopEvent, listener),
+  runAgentTurn: (messages: AgentHistoryMessage[]): Promise<AgentLoopResult> => ipcRenderer.invoke(IpcChannels.runAgentTurn, messages),
+  onAgentLoopEvent: (listener) => subscribe<AgentLoopEvent>(IpcChannels.agentLoopEvent, listener),
   cancelAgentTurn: (): Promise<void> => ipcRenderer.invoke(IpcChannels.cancelAgentTurn),
-  onAgentTurnStatus: (listener) =>
-    subscribe<AgentTurnStatusEvent>(IpcChannels.agentTurnStatus, listener),
-  debugExecuteTool: (input: DebugExecuteToolInput): Promise<DebugExecuteToolResult> =>
-    ipcRenderer.invoke(IpcChannels.debugExecuteTool, input)
+  onAgentTurnStatus: (listener) => subscribe<AgentTurnStatusEvent>(IpcChannels.agentTurnStatus, listener),
+  debugExecuteTool: (input: DebugExecuteToolInput): Promise<DebugExecuteToolResult> => ipcRenderer.invoke(IpcChannels.debugExecuteTool, input),
+  getWorkspace: (): Promise<WorkspaceStatus> => ipcRenderer.invoke(IpcChannels.getWorkspace),
+  selectWorkspace: (): Promise<SelectWorkspaceResult> => ipcRenderer.invoke(IpcChannels.selectWorkspace)
 }
 
 if (process.contextIsolated) {

@@ -204,6 +204,17 @@ export const useChatStore = defineStore('chat', () => {
         error.value = ''
     }
 
+    function resetConversation(): void {
+        messages.value = []
+        history.value = []
+        draft.value = ''
+        status.value = 'idle'
+        error.value = ''
+        statusText.value = ''
+        liveTraces.value = []
+        activeRequestId.value = ''
+    }
+
     return {
         messages,
         history,
@@ -217,6 +228,7 @@ export const useChatStore = defineStore('chat', () => {
         send,
         stop,
         clearError,
+        resetConversation,
         unbindListeners
     }
 })

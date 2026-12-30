@@ -19,10 +19,38 @@ export const useAppStore = defineStore('app', () => {
         }
     }
 
+    const workspaceRoot = ref('')
+    const workspaceError = ref('')
+
+    async function loadWorkspace(): Promise<void> {
+        workspaceError.value = ''
+        try {
+            const status = await window.deskAgent.getWorkspace()
+            workspaceRoot.value = status.workspaceRoot
+        } catch (error) {
+            workspaceError.value = error instanceof Error ? error.message : String(error)
+        }
+    }
+
+    async function chooseWorkspace(): Promise<boolean> {
+        workspaceError.value = ''
+        const result = await window.deskAgent.selectWorkspace()
+        if (!result.ok) {
+            if (!result.canceled) workspaceError.value = result.message
+            return false
+        }
+        workspaceRoot.value = result.workspaceRoot
+        return true
+    }
+
     return {
         configStatus,
         configError,
         apiKeyReady,
-        loadConfigStatus
+        loadConfigStatus,
+        workspaceRoot,
+        workspaceError,
+        loadWorkspace,
+        chooseWorkspace
     }
 })

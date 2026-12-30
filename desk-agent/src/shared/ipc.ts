@@ -13,7 +13,9 @@ export const IpcChannels = {
     cancelAgentTurn: 'desk-agent:cancel-agent-turn',
     agentTurnStatus: 'desk-agent:agent-turn-status',
     debugExecuteTool: 'desk-agent:debug-execute-tool',
-    agentLoopEvent: 'desk-agent:agent-loop-event'
+    agentLoopEvent: 'desk-agent:agent-loop-event',
+    getWorkspace: 'desk-agent:get-workspace',
+    selectWorkspace: 'desk-agent:select-workspace'
 } as const
 
 export type PingResult = {
@@ -226,6 +228,14 @@ export type AgentLoopSuccess = {
 
 export type AgentLoopResult = AgentLoopSuccess | ChatOnceFailure
 
+export type WorkspaceStatus = {
+    workspaceRoot: string
+}
+
+export type SelectWorkspaceResult =
+    | { ok: true; workspaceRoot: string }
+    | { ok: false; canceled: boolean; message: string }
+
 export type DeskAgentApi = {
     ping: () => Promise<PingResult>
     getConfigStatus: () => Promise<ConfigStatus>
@@ -242,4 +252,6 @@ export type DeskAgentApi = {
     cancelAgentTurn: () => Promise<void>
     onAgentTurnStatus: (listener: (event: AgentTurnStatusEvent) => void) => () => void
     debugExecuteTool: (input: DebugExecuteToolInput) => Promise<DebugExecuteToolResult>
+    getWorkspace: () => Promise<WorkspaceStatus>
+    selectWorkspace: () => Promise<SelectWorkspaceResult>
 }

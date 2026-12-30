@@ -1,6 +1,8 @@
-import { readdir, readFile, stat } from 'fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
+import { dirname } from 'path'
 import * as z from 'zod'
 import { getWorkspaceRoot, resolveInsideWorkspace } from '../workspace'
+
 
 
 export type ToolDefinition = {
@@ -12,7 +14,10 @@ export type ToolDefinition = {
     }
 }
 
+export type ToolKind = 'read' | 'write'
+
 export type RegisteredTool = {
+    kind: ToolKind
     definition: ToolDefinition
     schema: z.ZodType
     execute: (args: unknown) => Promise<string>
@@ -74,6 +79,32 @@ const readFileSchema = z.strictObject({
     path: z.string().min(1)
 })
 
+const READ_MAX_BYTES = 32 * 1024
+const READ_MAX_LINES = 400
+
+function truncateText(text: string): { content: string; truncated: boolean } {
+    const lines = text.split(/\r?\n/)
+    let content = text
+    let truncated = false
+
+    if (Buffer.byteLength(content, 'utf8') > READ_MAX_BYTES) {
+        content = Buffer.from(content, 'utf8').subarray(0, READ_MAX_BYTES).toString('utf8')
+        truncated = true
+    }
+
+    const limitedLines = content.split(/\r?\n/)
+    if (limitedLines.length > READ_MAX_LINES) {
+        content = limitedLines.slice(0, READ_MAX_LINES).join('\n')
+        truncated = true
+    }
+
+    if (lines.length > READ_MAX_LINES) {
+        truncated = true
+    }
+
+    return { content, truncated }
+}
+
 async function executeReadFile(args: unknown): Promise<string> {
     const parsed = readFileSchema.parse(args)
     const target = resolveInsideWorkspace(parsed.path)
@@ -84,16 +115,90 @@ async function executeReadFile(args: unknown): Promise<string> {
     }
 
     const buffer = await readFile(target)
-    const maxBytes = 32 * 1024
-    const truncated = buffer.byteLength > maxBytes
-    const text = buffer.subarray(0, maxBytes).toString('utf8')
+    if (buffer.includes(0)) {
+        throw new Error(`暂不支持读取二进制文件：${parsed.path}`)
+    }
 
-    if (!truncated) return text
-    return `${text}\n\n[已截断：文件超过 32KB，只返回开头部分。]`
+    const raw = buffer.toString('utf8')
+    const truncated = truncateText(raw)
+
+    return JSON.stringify(
+        {
+            path: parsed.path,
+            totalBytes: buffer.byteLength,
+            truncated: truncated.truncated,
+            content: truncated.content
+        },
+        null,
+        2
+    )
+}
+
+const writeFileSchema = z.strictObject({
+    path: z.string().min(1),
+    content: z.string()
+})
+
+const applyPatchSchema = z.strictObject({
+    path: z.string().min(1),
+    oldText: z.string().min(1),
+    newText: z.string()
+})
+
+async function executeWriteFile(args: unknown): Promise<string> {
+    const parsed = writeFileSchema.parse(args)
+    const target = resolveInsideWorkspace(parsed.path)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, parsed.content, 'utf8')
+
+    return JSON.stringify(
+        {
+            path: parsed.path,
+            bytes: Buffer.byteLength(parsed.content, 'utf8'),
+            message: '文件已写入。'
+        },
+        null,
+        2
+    )
+}
+
+async function executeApplyPatch(args: unknown): Promise<string> {
+    const parsed = applyPatchSchema.parse(args)
+    const target = resolveInsideWorkspace(parsed.path)
+    const info = await stat(target)
+
+    if (!info.isFile()) {
+        throw new Error(`目标不是文件：${parsed.path}`)
+    }
+
+    const original = await readFile(target, 'utf8')
+    const first = original.indexOf(parsed.oldText)
+    const second = original.indexOf(parsed.oldText, first + parsed.oldText.length)
+
+    if (first === -1) {
+        throw new Error('没有找到 oldText，文件未被修改。')
+    }
+
+    if (second !== -1) {
+        throw new Error('oldText 出现了多次，请提供更长且唯一的上下文。文件未被修改。')
+    }
+
+    const next = original.slice(0, first) + parsed.newText + original.slice(first + parsed.oldText.length)
+    await writeFile(target, next, 'utf8')
+
+    return JSON.stringify(
+        {
+            path: parsed.path,
+            message: '已完成一处替换。'
+        },
+        null,
+        2
+    )
 }
 
 export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
     get_current_time: {
+        kind: 'read',
         definition: {
             type: 'function',
             function: {
@@ -111,6 +216,7 @@ export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
         execute: async () => executeGetCurrentTime()
     },
     list_workspace: {
+        kind: 'read',
         definition: {
             type: 'function',
             function: {
@@ -133,6 +239,7 @@ export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
         execute: executeListWorkspace
     },
     read_file: {
+        kind: 'read',
         definition: {
             type: 'function',
             function: {
@@ -154,11 +261,75 @@ export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
         },
         schema: readFileSchema,
         execute: executeReadFile
+    },
+    write_file: {
+        kind: 'write',
+        definition: {
+            type: 'function',
+            function: {
+                name: 'write_file',
+                description:
+                    '在当前工作区新建或覆盖一个文本文件。当用户明确要求创建文件、写入笔记或保存内容时调用。path 是相对工作区根目录的路径。',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        path: {
+                            type: 'string',
+                            description: '相对工作区根目录的文件路径，例如 notes.md。'
+                        },
+                        content: {
+                            type: 'string',
+                            description: '要写入的完整文本内容。'
+                        }
+                    },
+                    required: ['path', 'content'],
+                    additionalProperties: false
+                }
+            }
+        },
+        schema: writeFileSchema,
+        execute: executeWriteFile
+    },
+    apply_patch: {
+        kind: 'write',
+        definition: {
+            type: 'function',
+            function: {
+                name: 'apply_patch',
+                description:
+                    '对工作区中的文本文件做一处查找替换。当用户要求修改文件中的某句话或某一段时调用。oldText 必须在文件中恰好出现一次。',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        path: {
+                            type: 'string',
+                            description: '相对工作区根目录的文件路径。'
+                        },
+                        oldText: {
+                            type: 'string',
+                            description: '要被替换的原文，必须在文件中恰好出现一次。'
+                        },
+                        newText: {
+                            type: 'string',
+                            description: '替换后的新文本。'
+                        }
+                    },
+                    required: ['path', 'oldText', 'newText'],
+                    additionalProperties: false
+                }
+            }
+        },
+        schema: applyPatchSchema,
+        execute: executeApplyPatch
     }
 }
 
 export function listToolDefinitions(): ToolDefinition[] {
     return Object.values(TOOL_REGISTRY).map((tool) => tool.definition)
+}
+
+export function getToolKind(name: string): ToolKind | null {
+    return TOOL_REGISTRY[name]?.kind ?? null
 }
 
 export const GET_CURRENT_TIME_TOOL = TOOL_REGISTRY.get_current_time.definition

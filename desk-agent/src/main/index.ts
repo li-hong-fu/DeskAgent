@@ -4,6 +4,10 @@ import { hasApiKey, loadEnvFile, readDeepSeekEnv } from './env'
 import { registerIpcHandlers } from './ipc/register'
 import { createMainWindow } from './window'
 
+import { loadWorkspaceRoot } from './workspace'
+
+console.log('[desk-agent] workspace:', loadWorkspaceRoot())
+
 const envLoadResult = loadEnvFile()
 const deepSeekEnv = readDeepSeekEnv(envLoadResult.loaded)
 

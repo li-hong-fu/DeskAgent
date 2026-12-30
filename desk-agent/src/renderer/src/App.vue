@@ -13,8 +13,8 @@ const invalidArgResult = ref('')
 
 async function runInvalidArgTest(): Promise<void> {
   const result = await window.deskAgent.debugExecuteTool({
-    name: 'list_workspace',
-    arguments: '{"relativePath": 1}'
+    name: 'write_file',
+    arguments: '{"path":"../hacked.txt","content":"no"}'
   })
   invalidArgResult.value = result.result
 }
@@ -33,8 +33,16 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+async function onChooseWorkspace(): Promise<void> {
+  const changed = await appStore.chooseWorkspace()
+  if (changed) {
+    chatStore.resetConversation()
+  }
+}
+
 onMounted(async () => {
   await appStore.loadConfigStatus()
+  await appStore.loadWorkspace()
   await scrollToBottom()
 })
 
@@ -64,6 +72,12 @@ watch(
         <span>模型 {{ appStore.configStatus?.model ?? '-' }}</span>
       </div>
     </header>
+
+    <section class="workspace-bar">
+      <p>工作区：{{ appStore.workspaceRoot || '未设置' }}</p>
+      <button type="button" @click="onChooseWorkspace">选择工作区</button>
+      <p v-if="appStore.workspaceError" class="error">{{ appStore.workspaceError }}</p>
+    </section>
 
     <details class="probe-wrap">
       <summary>Day 8 工具协议实验室</summary>
@@ -124,10 +138,22 @@ watch(
 .shell {
   height: 100vh;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
   background: #f3f4f6;
   color: #111827;
   font-family: "Segoe UI", sans-serif;
+}
+
+.workspace-bar {
+  padding: 10px 20px;
+  background: white;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.workspace-bar p {
+  margin: 0 0 8px;
+  color: #6b7280;
+  font-size: 13px;
 }
 
 .topbar,

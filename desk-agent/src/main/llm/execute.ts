@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { TOOL_REGISTRY } from './tools'
+import { TOOL_REGISTRY, getToolKind } from './tools'
 
 export type ToolExecuteResult = {
     ok: boolean
@@ -42,8 +42,18 @@ export async function executeToolCall(
         }
     }
 
+    if (getToolKind(name) === 'write') {
+        console.log('[desk-agent] write tool requested:', {
+            name,
+            argumentsPreview: rawArguments.slice(0, 200)
+        })
+    }
+
     try {
         const result = await tool.execute(parsed.data)
+        if (getToolKind(name) === 'write') {
+            console.log('[desk-agent] write tool finished:', { name, ok: true })
+        }
         return { ok: true, result }
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error)

@@ -1,4 +1,6 @@
-import { ipcMain, shell } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { getWorkspaceRoot, setWorkspaceRoot } from '../workspace'
+import type { SelectWorkspaceResult, WorkspaceStatus } from '../../shared/ipc'
 import type { DeepSeekEnv } from '../env'
 import { hasApiKey } from '../env'
 import { chatOnce } from '../llm/chat'
@@ -275,4 +277,40 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
             return executeToolCall(name, rawArguments)
         }
     )
+
+    ipcMain.handle(IpcChannels.getWorkspace, (): WorkspaceStatus => {
+        return { workspaceRoot: getWorkspaceRoot() }
+    })
+
+    ipcMain.handle(IpcChannels.selectWorkspace, async (event): Promise<SelectWorkspaceResult> => {
+        const window = BrowserWindow.fromWebContents(event.sender)
+        const result = window
+            ? await dialog.showOpenDialog(window, {
+                title: '选择工作区目录',
+                properties: ['openDirectory']
+            })
+            : await dialog.showOpenDialog({
+                title: '选择工作区目录',
+                properties: ['openDirectory']
+            })
+
+        if (result.canceled || result.filePaths.length === 0) {
+            return {
+                ok: false,
+                canceled: true,
+                message: '已取消选择工作区。'
+            }
+        }
+
+        try {
+            const workspaceRoot = setWorkspaceRoot(result.filePaths[0])
+            return { ok: true, workspaceRoot }
+        } catch (error) {
+            return {
+                ok: false,
+                canceled: false,
+                message: error instanceof Error ? error.message : String(error)
+            }
+        }
+    })
 }
