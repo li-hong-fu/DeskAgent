@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import * as z from 'zod'
 import { getWorkspaceRoot, resolveInsideWorkspace } from '../workspace'
+import { runAllowedCommand } from './command'
 
 
 
@@ -14,7 +15,7 @@ export type ToolDefinition = {
     }
 }
 
-export type ToolKind = 'read' | 'write'
+export type ToolKind = 'read' | 'write' | 'command'
 
 export type RegisteredTool = {
     kind: ToolKind
@@ -196,6 +197,16 @@ async function executeApplyPatch(args: unknown): Promise<string> {
     )
 }
 
+const runCommandSchema = z.strictObject({
+    command: z.string().min(1)
+})
+
+async function executeRunCommand(args: unknown): Promise<string> {
+    const parsed = runCommandSchema.parse(args)
+    const result = await runAllowedCommand(parsed.command)
+    return JSON.stringify(result, null, 2)
+}
+
 export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
     get_current_time: {
         kind: 'read',
@@ -321,6 +332,30 @@ export const TOOL_REGISTRY: Record<string, RegisteredTool> = {
         },
         schema: applyPatchSchema,
         execute: executeApplyPatch
+    },
+    run_command: {
+        kind: 'command',
+        definition: {
+            type: 'function',
+            function: {
+                name: 'run_command',
+                description:
+                    '在当前工作区执行一条只读命令。只允许：git status、git status --short、git diff、git diff --stat、dir、ls、node -v、pnpm -v。当用户询问 git 状态、diff、目录列表或 Node/pnpm 版本时调用。',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        command: {
+                            type: 'string',
+                            description: '要执行的完整命令，例如 git status 或 node -v。'
+                        }
+                    },
+                    required: ['command'],
+                    additionalProperties: false
+                }
+            }
+        },
+        schema: runCommandSchema,
+        execute: executeRunCommand
     }
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { parseCommandTrace } from './lib/command-trace'
 import { useAppStore } from './stores/app'
 import { useChatStore } from './stores/chat'
 import AssistantMessage from './components/AssistantMessage.vue'
@@ -13,8 +14,8 @@ const invalidArgResult = ref('')
 
 async function runInvalidArgTest(): Promise<void> {
   const result = await window.deskAgent.debugExecuteTool({
-    name: 'write_file',
-    arguments: '{"path":"../hacked.txt","content":"no"}'
+    name: 'run_command',
+    arguments: '{"command":"git status & dir"}'
   })
   invalidArgResult.value = result.result
 }
@@ -40,6 +41,10 @@ async function onChooseWorkspace(): Promise<void> {
   }
 }
 
+function commandView(result: string) {
+  return parseCommandTrace(result)
+}
+
 onMounted(async () => {
   await appStore.loadConfigStatus()
   await appStore.loadWorkspace()
@@ -63,7 +68,7 @@ watch(
     <header class="topbar">
       <div>
         <h1>DeskAgent</h1>
-        <p>桌面工作区助理 · Agent 循环版</p>
+        <p>桌面工作区助理 · 命令工具版</p>
       </div>
       <div class="status">
         <span :class="appStore.apiKeyReady ? 'ok' : 'error'">
@@ -99,6 +104,17 @@ watch(
             <strong>{{ trace.name }}</strong>
             <span>{{ trace.result === '执行中…' ? '执行中' : trace.ok ? '成功' : '失败' }}</span>
             <pre>{{ trace.result }}</pre>
+            <template v-if="trace.name === 'run_command' && commandView(trace.result)">
+              <p>命令：{{ commandView(trace.result)?.command }}</p>
+              <p>退出码：{{ commandView(trace.result)?.exitCode ?? 'unknown' }}</p>
+              <p v-if="commandView(trace.result)?.timedOut">命令已超时。</p>
+              <p v-if="commandView(trace.result)?.truncated">输出已截断。</p>
+              <p>stdout 摘要</p>
+              <pre>{{ commandView(trace.result)?.stdout || '（空）' }}</pre>
+              <p>stderr 摘要</p>
+              <pre>{{ commandView(trace.result)?.stderr || '（空）' }}</pre>
+            </template>
+            <pre v-else>{{ trace.result }}</pre>
           </li>
         </ul>
         <AssistantMessage v-if="message.role === 'assistant'" :content="message.content"

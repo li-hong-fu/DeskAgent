@@ -49,10 +49,21 @@ export async function executeToolCall(
         })
     }
 
+    if (getToolKind(name) === 'command') {
+        console.log('[desk-agent] command tool requested:', {
+            name,
+            argumentsPreview: rawArguments.slice(0, 200)
+        })
+    }
+
     try {
         const result = await tool.execute(parsed.data)
         if (getToolKind(name) === 'write') {
             console.log('[desk-agent] write tool finished:', { name, ok: true })
+        }
+
+        if (getToolKind(name) === 'command') {
+            console.log('[desk-agent] command tool finished:', { name, ok: true })
         }
         return { ok: true, result }
     } catch (error) {
